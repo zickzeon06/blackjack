@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+.venv/
+.env
+.env.*
+.idea/
+.vscode/
+.agents/
+.codex/
+.stfolder/
+.stversions/
+.tmp/
+/同步测试.md
+/data/
+/dist/
+*.zip
+*.cbm
+*.sqlite*
+*.log
+
+# The release uses the Pygame frontend.
+/ui/windows/
+/ui/dialogs/
+/ui/widgets/

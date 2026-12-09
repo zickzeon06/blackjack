@@ -1,0 +1,22 @@
+﻿seed: 42
+randomize_first_seed: true
+starting_hp: 10
+base_damage: 1
+# Core rule, fixed: one shared set of 1..11, renewed at each round.
+decks: 1
+target_score: 21
+bust_limit: 21
+draw_trump_per_round: 2
+initial_trump_cards: 4
+max_trump_in_hand: 25
+shared_deck: true
+enable_hidden_card: true
+enable_special_rules: true
+damage_growth_mode: linear
+allow_zero_damage: true
+sound_enabled: true
+# 王牌牌堆构成：每个罕贵度的卡在牌堆里的份数
+# common(普通) / powerful(强力) / rare(稀有)，对应 trump_cards.yaml 里每张卡的 rarity
+trump_copies_common: 3
+trump_copies_powerful: 2
+trump_copies_rare: 1

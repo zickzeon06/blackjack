@@ -1,0 +1,17 @@
+# Tested with CPython 3.11 on Windows. Use with -r requirements.txt.
+pygame==2.6.1
+setuptools==80.10.2
+websockets==16.0
+pydantic==2.12.5
+pydantic-core==2.41.5
+annotated-types==0.7.0
+typing-extensions==4.15.0
+typing-inspection==0.4.2
+PyYAML==6.0.3
+numpy==2.4.2
+pytest==9.0.2
+colorama==0.4.6
+iniconfig==2.3.0
+packaging==25.0
+pluggy==1.6.0
+Pygments==2.19.2

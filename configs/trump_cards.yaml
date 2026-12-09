@@ -1,0 +1,292 @@
+- id: one_up
+  name: 加一摸牌
+  description: 摸1张王牌，伤害+1，留在场上
+  card_source: original
+  target_type: self
+  effect_type: one_up
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: common
+
+- id: two_up
+  name: 加二摸牌
+  description: 摸1张王牌，伤害+2，留在场上
+  card_source: original
+  target_type: self
+  effect_type: two_up
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: powerful
+
+- id: two_up_plus
+  name: 加二破牌
+  description: 伤害+2，掀掉对手最后一张明牌，留在场上
+  card_source: original
+  target_type: opponent
+  effect_type: two_up_plus
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: powerful
+
+- id: two_card
+  name: 抽二
+  description: 抽到2，没有则无效
+  card_source: original
+  target_type: self
+  effect_type: draw_value
+  parameters:
+    value: 2
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: three_card
+  name: 抽三
+  description: 抽到3，没有则无效
+  card_source: original
+  target_type: self
+  effect_type: draw_value
+  parameters:
+    value: 3
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: four_card
+  name: 抽四
+  description: 抽到4，没有则无效
+  card_source: original
+  target_type: self
+  effect_type: draw_value
+  parameters:
+    value: 4
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: five_card
+  name: 抽五
+  description: 抽到5，没有则无效
+  card_source: original
+  target_type: self
+  effect_type: draw_value
+  parameters:
+    value: 5
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: six_card
+  name: 抽六
+  description: 抽到6，没有则无效
+  card_source: original
+  target_type: self
+  effect_type: draw_value
+  parameters:
+    value: 6
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: seven_card
+  name: 抽七
+  description: 抽到7，没有则无效
+  card_source: original
+  target_type: self
+  effect_type: draw_value
+  parameters:
+    value: 7
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: remove
+  name: 拆牌
+  description: 撤销对手的最后一张明牌，没有则无效
+  card_source: original
+  target_type: opponent
+  effect_type: remove_opponent_last_card
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: return
+  name: 回牌
+  description: 撤销自己的最后一张明牌，没有则无效
+  card_source: original
+  target_type: self
+  effect_type: return_self_last_card
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: exchange
+  name: 交换
+  description: 交换自己和对手最后一张明牌，没有则无效
+  card_source: original
+  target_type: both
+  effect_type: exchange_last_card
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: trump_switch
+  name: 换弹
+  description: 弃置2张王牌，摸3张王牌，手中没有2张王牌时也可以弃置手中所有王牌并发动
+  card_source: original
+  target_type: self
+  effect_type: trump_switch
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: powerful
+
+- id: trump_switch_plus
+  name: 补充弹药
+  description: 弃置1张王牌，摸4张王牌，手中没有王牌时也可以发动
+  card_source: original
+  target_type: self
+  effect_type: trump_switch_plus
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: rare
+
+- id: shield
+  name: 护盾一
+  description: 若结算时我方失败，我方收到的伤害-1，留在场上
+  card_source: original
+  target_type: self
+  effect_type: shield
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: common
+
+- id: shield_plus
+  name: 护盾二
+  description: 伤害-2，留在场上
+  card_source: original
+  target_type: self
+  effect_type: shield_plus
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: powerful
+
+- id: destroy
+  name: 破坏
+  description: 破坏对手场上最后一张王牌
+  card_source: original
+  target_type: opponent
+  effect_type: destroy_last_active_trump
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: destroy_plus
+  name: 全破坏
+  description: 破坏对手场上所有王牌
+  card_source: original
+  target_type: opponent
+  effect_type: destroy_all_active_trumps
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: rare
+
+- id: perfect_draw
+  name: 完美抽牌
+  description: 抽出最有利的牌
+  card_source: original
+  target_type: self
+  effect_type: perfect_draw_self
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: powerful
+
+- id: love_your_enemy
+  name: 助敌抽牌
+  description: 对手抽出最有利的牌
+  card_source: original
+  target_type: opponent
+  effect_type: perfect_draw_enemy
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: common
+
+- id: perfect_draw_plus
+  name: 完美加伤
+  description: 抽出最有利的牌，对手伤害+5
+  card_source: original
+  target_type: self
+  effect_type: perfect_draw_plus
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: rare
+
+- id: ultimate_draw
+  name: 终极抽牌
+  description: 抽出最有利的牌，再抽两张王牌
+  card_source: original
+  target_type: self
+  effect_type: ultimate_draw
+  parameters: {}
+  enabled: true
+  stay_on_table: false
+  rarity: rare
+
+- id: go_for_17
+  name: 目标十七
+  description: 把本局目标点数改为17
+  card_source: original
+  target_type: rule
+  effect_type: go_for_17
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: common
+
+- id: go_for_24
+  name: 目标二四
+  description: 把本局目标点数改为24
+  card_source: original
+  target_type: rule
+  effect_type: go_for_24
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: common
+
+- id: go_for_27
+  name: 目标二七
+  description: 把本局目标点数改为27
+  card_source: original
+  target_type: rule
+  effect_type: go_for_27
+  parameters: {}
+  enabled: true
+  stay_on_table: true
+  rarity: common
+
+- id: harvest
+  name: 丰收
+  description: 留场期间，己方每打出2张王牌，摸1张王牌。丰收本身计入，跨回合累计。
+  card_source: original
+  target_type: self
+  effect_type: harvest
+  parameters:
+    trigger_every: 2
+  enabled: true
+  stay_on_table: true
+  rarity: rare
