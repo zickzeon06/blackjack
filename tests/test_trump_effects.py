@@ -17,12 +17,12 @@ def test_harvest_counts_itself_and_draws_once_per_pair() -> None:
     svc = _svc()
     cards = {c.id: c for c in svc.engine.trump_library.cards}
     assert cards["harvest"].rarity == "rare"
-    player = svc.engine.state.clancy
+    player = svc.engine.state.p1
     player.trump_hand = [cards["harvest"]] + [cards["two_card"]] * 3
     for remaining, progress in [(3, 1), (3, 0), (2, 1), (2, 0)]:
-        assert svc.act("clancy", GameAction("use_trump", trump_index=0)).ok
+        assert svc.act("P1", GameAction("use_trump", trump_index=0)).ok
         assert len(player.trump_hand) == remaining
-        for viewer, side in [("clancy", "viewer"), ("hoffman", "opponent")]:
+        for viewer, side in [("P1", "viewer"), ("P2", "opponent")]:
             payload = svc.observation(viewer)[side]["active_trump_details"][0]["payload"]
             assert (payload["progress"], payload["trigger_every"]) == (progress, 2)
 
@@ -30,17 +30,17 @@ def test_harvest_counts_itself_and_draws_once_per_pair() -> None:
 def test_harvest_carries_across_turns_and_adds_to_normal_draw() -> None:
     svc = _svc()
     cards = {c.id: c for c in svc.engine.trump_library.cards}
-    player = svc.engine.state.clancy
+    player = svc.engine.state.p1
     player.trump_hand = [cards["harvest"], cards["one_up"]]
-    svc.engine.state.hoffman.trump_hand = [cards["shield"]]
+    svc.engine.state.p2.trump_hand = [cards["shield"]]
     play = GameAction("use_trump", trump_index=0)
-    assert svc.act("clancy", play).ok
-    assert not svc.act("clancy", GameAction("use_trump", trump_index=99)).ok
-    assert svc.act("clancy", GameAction("stand")).ok
-    assert svc.act("hoffman", play).ok
-    assert svc.act("hoffman", GameAction("stand")).ok
+    assert svc.act("P1", play).ok
+    assert not svc.act("P1", GameAction("use_trump", trump_index=99)).ok
+    assert svc.act("P1", GameAction("stand")).ok
+    assert svc.act("P2", play).ok
+    assert svc.act("P2", GameAction("stand")).ok
     assert len(player.trump_hand) == 1
-    assert svc.act("clancy", play).ok
+    assert svc.act("P1", play).ok
     assert len(player.trump_hand) == 2
 
 
@@ -48,22 +48,23 @@ def test_harvest_carries_across_turns_and_adds_to_normal_draw() -> None:
 def test_harvest_loses_progress_when_removed(reset) -> None:
     svc = _svc()
     cards = {c.id: c for c in svc.engine.trump_library.cards}
-    player = svc.engine.state.clancy
+    player = svc.engine.state.p1
     player.trump_hand = [cards["harvest"]]
     play = GameAction("use_trump", trump_index=0)
-    assert svc.act("clancy", play).ok
-    assert svc.act("clancy", GameAction("stand")).ok
+    assert svc.act("P1", play).ok
+    assert svc.act("P1", GameAction("stand")).ok
     if reset == "new_round":
-        assert svc.act("hoffman", GameAction("stand")).round_over
-        svc.confirm_settlement("clancy")
-        svc.confirm_settlement("hoffman")
+        assert svc.act("P2", GameAction("stand")).round_over
+        svc.confirm_settlement("P1")
+        svc.confirm_settlement("P2")
+        assert svc.act("P2", GameAction("stand")).ok
     else:
-        svc.engine.state.hoffman.trump_hand = [cards[reset]]
-        assert svc.act("hoffman", play).ok
-        assert svc.act("hoffman", GameAction("stand")).ok
+        svc.engine.state.p2.trump_hand = [cards[reset]]
+        assert svc.act("P2", play).ok
+        assert svc.act("P2", GameAction("stand")).ok
     assert not player.active_trumps
     player.trump_hand = [cards["harvest"]]
-    assert svc.act("clancy", play).ok
+    assert svc.act("P1", play).ok
     assert not player.trump_hand
     assert player.active_trumps[0].payload["progress"] == 1
 
@@ -71,33 +72,33 @@ def test_harvest_loses_progress_when_removed(reset) -> None:
 def test_multiple_harvests_share_progress_and_do_not_stack() -> None:
     svc = _svc()
     cards = {c.id: c for c in svc.engine.trump_library.cards}
-    player = svc.engine.state.clancy
+    player = svc.engine.state.p1
     player.trump_hand = [cards["harvest"], cards["harvest"], cards["two_card"], cards["two_card"]]
     play = GameAction("use_trump", trump_index=0)
     for _ in range(3):
-        assert svc.act("clancy", play).ok
+        assert svc.act("P1", play).ok
     assert len(player.trump_hand) == 2
     assert [a.payload["progress"] for a in player.active_trumps] == [1, 1]
-    svc.engine.remove_last_active_effect("clancy")
-    assert svc.act("clancy", play).ok
+    svc.engine.remove_last_active_effect("P1")
+    assert svc.act("P1", play).ok
     assert len(player.trump_hand) == 2
     assert player.active_trumps[0].payload["progress"] == 0
 
 
 def test_use_trump_executes_and_consumes_card() -> None:
     svc = _svc()
-    player = svc.engine.state.clancy
+    player = svc.engine.state.p1
     if not player.trump_hand:
         svc.engine._draw_trump_cards(player, 1)
     before = len(player.trump_hand)
-    result = svc.act("clancy", GameAction("use_trump", trump_index=0))
+    result = svc.act("P1", GameAction("use_trump", trump_index=0))
     assert result.ok
     assert len(player.trump_hand) == before - 1
 
 
 def test_invalid_trump_index() -> None:
     svc = _svc()
-    result = svc.act("clancy", GameAction("use_trump", trump_index=999))
+    result = svc.act("P1", GameAction("use_trump", trump_index=999))
     assert not result.ok
 
 
@@ -105,11 +106,11 @@ def test_non_stay_trump_not_kept_on_table() -> None:
     svc = _svc()
     # draw_value cards are configured as stay_on_table: false
     card = next(c for c in svc.engine.trump_library.cards if c.id == "two_card")
-    svc.engine.state.clancy.trump_hand = [card]
-    before = len(svc.engine.state.clancy.active_trumps)
-    res = svc.act("clancy", GameAction("use_trump", trump_index=0))
+    svc.engine.state.p1.trump_hand = [card]
+    before = len(svc.engine.state.p1.active_trumps)
+    res = svc.act("P1", GameAction("use_trump", trump_index=0))
     assert res.ok
-    after = len(svc.engine.state.clancy.active_trumps)
+    after = len(svc.engine.state.p1.active_trumps)
     assert after == before
 
 
@@ -119,17 +120,17 @@ def test_go_for_destroy_reverts_target_to_base() -> None:
     destroy = next(c for c in svc.engine.trump_library.cards if c.id == "destroy")
     base_target = svc.engine.state.config.target_score
 
-    # Hoffman applies go_for_17
-    svc.engine.state.round_state.current_player_id = "hoffman"
-    svc.engine.state.hoffman.trump_hand = [go17]
-    res1 = svc.act("hoffman", GameAction("use_trump", trump_index=0))
+    # P2 applies go_for_17
+    svc.engine.state.round_state.current_player_id = "P2"
+    svc.engine.state.p2.trump_hand = [go17]
+    res1 = svc.act("P2", GameAction("use_trump", trump_index=0))
     assert res1.ok
     assert svc.engine.state.round_state.target_score == 17
 
-    # Clancy destroys opponent active trump -> target should return to base
-    svc.engine.state.round_state.current_player_id = "clancy"
-    svc.engine.state.clancy.trump_hand = [destroy]
-    res2 = svc.act("clancy", GameAction("use_trump", trump_index=0))
+    # P1 destroys opponent active trump -> target should return to base
+    svc.engine.state.round_state.current_player_id = "P1"
+    svc.engine.state.p1.trump_hand = [destroy]
+    res2 = svc.act("P1", GameAction("use_trump", trump_index=0))
     assert res2.ok
     assert svc.engine.state.round_state.target_score == base_target
 
@@ -139,60 +140,60 @@ def test_shield_only_protects_owner_when_losing() -> None:
     If the shield owner wins, the opponent takes full damage."""
     svc = _svc()
     shield = next(c for c in svc.engine.trump_library.cards if c.id == "shield")
-    svc.engine.state.clancy.trump_hand = [shield]
-    svc.engine.state.round_state.current_player_id = "clancy"
+    svc.engine.state.p1.trump_hand = [shield]
+    svc.engine.state.round_state.current_player_id = "P1"
     svc.engine.state.round_state.current_damage = 3
 
-    # Clancy plays shield -- current_damage should NOT change (not global).
-    res = svc.act("clancy", GameAction("use_trump", trump_index=0))
+    # P1 plays shield -- current_damage should NOT change (not global).
+    res = svc.act("P1", GameAction("use_trump", trump_index=0))
     assert res.ok
     assert svc.engine.state.round_state.current_damage == 3  # unchanged
 
-    # Force settlement: clancy loses (higher score than target).
-    base_hp = svc.engine.state.clancy.hp
+    # Force settlement: p1 loses (higher score than target).
+    base_hp = svc.engine.state.p1.hp
     s = svc.engine.state.round_state
-    s.pending_winner_player_id = "hoffman"
+    s.pending_winner_player_id = "P2"
     s.pending_damage = 3
     s.settlement_pending = True
     s.settlement_confirmed_by.clear()
-    svc.confirm_settlement("clancy")
-    svc.confirm_settlement("hoffman")
-    # Clancy had shield(-1), so damage 3 -> 2.
-    assert svc.engine.state.clancy.hp == base_hp - 2
+    svc.confirm_settlement("P1")
+    svc.confirm_settlement("P2")
+    # P1 had shield(-1), so damage 3 -> 2.
+    assert svc.engine.state.p1.hp == base_hp - 2
 
 
 def test_shield_does_not_reduce_damage_when_owner_wins() -> None:
     """If the shield owner wins the round, the loser takes full damage."""
     svc = _svc()
     shield_plus = next(c for c in svc.engine.trump_library.cards if c.id == "shield_plus")
-    svc.engine.state.clancy.trump_hand = [shield_plus]
-    svc.engine.state.round_state.current_player_id = "clancy"
+    svc.engine.state.p1.trump_hand = [shield_plus]
+    svc.engine.state.round_state.current_player_id = "P1"
     svc.engine.state.round_state.current_damage = 3
 
-    svc.act("clancy", GameAction("use_trump", trump_index=0))
+    svc.act("P1", GameAction("use_trump", trump_index=0))
     assert svc.engine.state.round_state.current_damage == 3  # unchanged
 
-    # Clancy wins -> hoffman is loser, takes full 3 (clancy's shield doesn't help hoffman).
-    hoffman_hp_before = svc.engine.state.hoffman.hp
+    # P1 wins -> p2 is loser, takes full 3 (p1's shield doesn't help p2).
+    p2_hp_before = svc.engine.state.p2.hp
     s = svc.engine.state.round_state
-    s.pending_winner_player_id = "clancy"
+    s.pending_winner_player_id = "P1"
     s.pending_damage = 3
     s.settlement_pending = True
     s.settlement_confirmed_by.clear()
-    svc.confirm_settlement("clancy")
-    svc.confirm_settlement("hoffman")
-    assert svc.engine.state.hoffman.hp == hoffman_hp_before - 3  # full damage, no shield reduction
+    svc.confirm_settlement("P1")
+    svc.confirm_settlement("P2")
+    assert svc.engine.state.p2.hp == p2_hp_before - 3  # full damage, no shield reduction
 
 
 def test_remove_card_shuffles_deck() -> None:
     """Cards returned to the deck via remove_last_number_card must trigger a shuffle."""
     svc = _svc()
-    # Give clancy a known card.
+    # Give p1 a known card.
     from core.models.card import NumberCard
-    svc.engine.state.clancy.hand.append(NumberCard(7))
+    svc.engine.state.p1.hand.append(NumberCard(7))
     # Snapshot deck order before removal.
     deck_before = list(svc.engine.state.deck)
-    svc.engine.remove_last_number_card("clancy")
+    svc.engine.remove_last_number_card("P1")
     # The 7 should now be in the deck.
     assert 7 in svc.engine.state.deck
     # Deck was shuffled (order changed, unless deck was empty before -- in
@@ -229,9 +230,9 @@ def test_trump_deck_composition_by_rarity() -> None:
     assert ids.count("p1") == 2
     assert ids.count("r1") == 1
     # Also verify total dealt = deck + hands keeps conservation after a deal.
-    eng._draw_trump_cards(eng.state.clancy, 4)
+    eng._draw_trump_cards(eng.state.p1, 4)
     assert len(eng._trump_deck) == 9 - 4
-    assert len(eng.state.clancy.trump_hand) == 4
+    assert len(eng.state.p1.trump_hand) == 4
 
 
 def test_trump_deck_rarity_distribution_in_draws() -> None:
@@ -262,12 +263,12 @@ def test_trump_deck_rebuilds_when_exhausted() -> None:
     first_size = len(eng._trump_deck)  # 2*1 + 1*1 + 1*1 = 4
     assert first_size == 4
     # Drain the deck by drawing directly.
-    eng._draw_trump_cards(eng.state.clancy, first_size)
-    assert len(eng.state.clancy.trump_hand) == first_size
+    eng._draw_trump_cards(eng.state.p1, first_size)
+    assert len(eng.state.p1.trump_hand) == first_size
     assert len(eng._trump_deck) == 0
     # Drawing again rebuilds the deck.
-    eng._draw_trump_cards(eng.state.clancy, 2)
-    assert len(eng.state.clancy.trump_hand) == first_size + 2
+    eng._draw_trump_cards(eng.state.p1, 2)
+    assert len(eng.state.p1.trump_hand) == first_size + 2
     # The deck was rebuilt to full then popped 2.
     assert len(eng._trump_deck) == first_size - 2
 

@@ -26,7 +26,7 @@ class GameService:
             seed = random.SystemRandom().randint(1, 2**31 - 1)
         trumps = self.config_service.load_trumps()
         self.engine = GameEngine(config=config, trump_library=trumps, seed=seed)
-        self.hidden_trackers = {pid: RuleHiddenBelief() for pid in ("clancy", "hoffman")} if track_hidden else {}
+        self.hidden_trackers = {pid: RuleHiddenBelief() for pid in ("P1", "P2")} if track_hidden else {}
         self.hidden_beliefs = {}
         self._observe_hidden()
 
@@ -57,13 +57,13 @@ class GameService:
             "seed": self.engine.seed,
             "logs": self.engine.state.round_logs,
             "final": {
-                "clancy": {
-                    "hp": self.engine.state.clancy.hp,
-                    "wins": self.engine.state.clancy.wins,
+                "P1": {
+                    "hp": self.engine.state.p1.hp,
+                    "wins": self.engine.state.p1.wins,
                 },
-                "hoffman": {
-                    "hp": self.engine.state.hoffman.hp,
-                    "wins": self.engine.state.hoffman.wins,
+                "P2": {
+                    "hp": self.engine.state.p2.hp,
+                    "wins": self.engine.state.p2.wins,
                 },
             },
         }

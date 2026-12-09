@@ -11,7 +11,7 @@ from services.game_service import GameService
 
 def observation(copies=1):
     return {"match_id": "test", "rules": {"number_decks": copies},
-            "viewer": {"id": "clancy", "hand": [2], "hidden_card": 1},
+            "viewer": {"id": "P1", "hand": [2], "hidden_card": 1},
             "opponent": {"open_hand": [3], "has_hidden_card": True, "hidden_known": False, "hidden_revision": 1},
             "round": {"index": 1}}
 
@@ -74,11 +74,11 @@ def test_reveal_no_hidden_missing_metadata_and_inconsistent_counts():
 
 def test_private_state_and_answers_cannot_affect_unknown_belief(temp_project):
     game = GameService(temp_project, seed=2)
-    before = game.observation("clancy")
-    game.engine.state.hoffman.hidden_card = replace(game.engine.state.hoffman.hidden_card, value=11)
-    game.engine.state.hoffman.trump_hand.clear()
+    before = game.observation("P1")
+    game.engine.state.p2.hidden_card = replace(game.engine.state.p2.hidden_card, value=11)
+    game.engine.state.p2.trump_hand.clear()
     game.engine.state.deck.reverse()
-    after = game.observation("clancy")
+    after = game.observation("P1")
     assert RuleHiddenBelief().update(before) == RuleHiddenBelief().update(after)
     poisoned = deepcopy(before)
     poisoned["opponent"]["hidden_value"] = 11  # not legitimately known
@@ -88,38 +88,38 @@ def test_private_state_and_answers_cannot_affect_unknown_belief(temp_project):
 
 def test_replace_hidden_does_not_leak_a_draw_and_invalidates_reveal(temp_project):
     engine = GameService(temp_project, seed=3).engine
-    engine.reveal_hidden_card("clancy", "hoffman")
-    assert engine.get_observation("clancy")["opponent"]["hidden_known"]
+    engine.reveal_hidden_card("P1", "P2")
+    assert engine.get_observation("P1")["opponent"]["hidden_known"]
     offset = len(engine.state.round_logs)
-    revision = engine.state.hoffman.hidden_revision
-    hand = list(engine.state.hoffman.hand)
-    engine.replace_hidden_card("hoffman")
-    assert engine.state.hoffman.hand == hand
-    assert engine.state.hoffman.hidden_revision == revision + 1
-    assert not engine.get_observation("clancy")["opponent"]["hidden_known"]
+    revision = engine.state.p2.hidden_revision
+    hand = list(engine.state.p2.hand)
+    engine.replace_hidden_card("P2")
+    assert engine.state.p2.hand == hand
+    assert engine.state.p2.hidden_revision == revision + 1
+    assert not engine.get_observation("P1")["opponent"]["hidden_known"]
     assert not any(e["type"] == "draw" for e in engine.state.round_logs[offset:])
-    event = engine.get_observation("clancy")["round"]["logs"][-1]
+    event = engine.get_observation("P1")["round"]["logs"][-1]
     assert event["type"] == "replace_hidden" and "value" not in event
     assert "value" in engine.state.round_logs[-1]  # replay still has the truth
 
 
 def test_settlement_and_final_hp_death_reveal_both_roles(temp_project):
     engine = GameService(temp_project, seed=4).engine
-    for player in (engine.state.clancy, engine.state.hoffman):
+    for player in (engine.state.p1, engine.state.p2):
         player.hp = 1
-    if engine.state.clancy.total_score == engine.state.hoffman.total_score:
-        engine.draw_card("hoffman")
-    engine.apply_action("clancy", GameAction("stand"))
-    engine.apply_action("hoffman", GameAction("stand"))
-    for pid in ("clancy", "hoffman"):
+    if engine.state.p1.total_score == engine.state.p2.total_score:
+        engine.draw_card("P2")
+    engine.apply_action("P1", GameAction("stand"))
+    engine.apply_action("P2", GameAction("stand"))
+    for pid in ("P1", "P2"):
         assert engine.get_observation(pid)["opponent"]["hidden_known"]
-    engine.confirm_settlement("clancy")
-    engine.confirm_settlement("hoffman")
+    engine.confirm_settlement("P1")
+    engine.confirm_settlement("P2")
     assert engine.state.match_over
-    assert engine.get_observation("clancy")["opponent"]["hidden_known"]
+    assert engine.get_observation("P1")["opponent"]["hidden_known"]
 
 
 def test_no_hidden_engine(temp_project):
     service = GameService(temp_project)
     engine = GameEngine(replace(service.engine.config, enable_hidden_card=False), service.engine.trump_library)
-    assert RuleHiddenBelief().update(engine.get_observation("clancy")).status == "no_hidden"
+    assert RuleHiddenBelief().update(engine.get_observation("P1")).status == "no_hidden"

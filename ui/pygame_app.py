@@ -223,10 +223,10 @@ class PygameGameUI:
     def observation(self) -> dict:
         if self.lan_mode and self.lan_state is not None:
             return self.lan_state
-        return self.game.observation("clancy")
+        return self.game.observation("P1")
 
     def opponent_observation(self) -> dict:
-        return self.game.observation("hoffman")
+        return self.game.observation("P2")
 
     def _process_lan_events(self) -> None:
         while True:
@@ -290,7 +290,7 @@ class PygameGameUI:
         asyncio.run_coroutine_threadsafe(self.lan_client.confirm_settlement(snapshot=self.lan_state), self.lan_loop)
 
     def _viewer_id(self) -> str:
-        return self.lan_role if self.lan_mode and self.lan_role else "clancy"
+        return self.lan_role if self.lan_mode and self.lan_role else "P1"
 
     def _lan_waiting(self) -> bool:
         return bool(self.lan_mode and self.lan_client and self.lan_client.pending_request is not None)
@@ -308,7 +308,7 @@ class PygameGameUI:
             return
         if self.pending_action is not None:
             return
-        if obs["round"]["current_player"] == "hoffman":
+        if obs["round"]["current_player"] == "P2":
             self._queue_opponent_action()
 
     def _queue_player_action(self, action: GameAction, label: str) -> None:
@@ -317,11 +317,11 @@ class PygameGameUI:
         if self.lan_mode:
             self._send_lan_action(action)
             return
-        self._execute_action_with_notice("clancy", action, label)
+        self._execute_action_with_notice("P1", action, label)
 
     def _queue_opponent_action(self) -> None:
         act = self.opponent.act_public(self.opponent_observation())
-        self._execute_action_with_notice("hoffman", act, self._action_label("霍夫曼", act))
+        self._execute_action_with_notice("P2", act, self._action_label("P2", act))
 
     def _action_label(self, who: str, action: GameAction) -> str:
         if action.action_type == "hit":
@@ -345,10 +345,9 @@ class PygameGameUI:
                 trump_card_id = trumps[action.trump_index]
 
         res = self.game.act(actor, action)
-        who = "你" if actor == "clancy" else "霍夫曼"
-        self._log(f"[{who}] {res.message}")
+        self._log(f"[{actor}] {res.message}")
         if not res.ok:
-            self.info_popup = f"{who} 动作失败: {res.message}"
+            self.info_popup = f"{actor} 动作失败: {res.message}"
             return
 
         after = self.game.observation(actor)
@@ -543,7 +542,7 @@ class PygameGameUI:
     def _draw_turn_breathing_strip(self, rd: dict) -> None:
         t = pygame.time.get_ticks() / 1000.0
         phase = (math.sin(t * 2.4) + 1.0) * 0.5
-        if rd["current_player"] == "clancy":
+        if rd["current_player"] == self._viewer_id():
             base = (30, 140, 80)
             y = SCREEN_H - 10
         else:
@@ -558,14 +557,17 @@ class PygameGameUI:
         me, op, rd = obs["viewer"], obs["opponent"], obs["round"]
         avail = obs.get("available_actions", {})
         can_act = self._can_act(obs)
-        self._blit_text(f"{op['name']}", 18, 26, self.font_lg)
+        self._blit_text(f"{op['name']}（对手）", 18, 26, self.font_lg)
         self._blit_text(f"HP: {op['hp']}", 18, 62)
         self._blit_text(f"王牌 {op['trump_count']} 张", 130, 62, self.font, COLOR_DIM)
 
         self._blit_text("伤害 / 目标", 18, 302, self.font)
         self._blit_text(f"{rd['damage']} / {rd['target']}", 18, 336, self.font_lg)
+        turn = "已结束" if obs["match_over"] else f"轮到 {rd['current_player']}"
+        self._blit_text("等待结算" if rd["settlement_pending"] else turn, 145, 342, self.font)
+        self._blit_text(f"第 {rd['index']} 小局    {rd['opening_player']} 先手", 18, 379, self.font)
 
-        self._blit_text(f"{me['name']}", 18, 560, self.font_lg)
+        self._blit_text(f"{me['name']}（你）", 18, 560, self.font_lg)
         self._blit_text(f"HP: {me['hp']}", 18, 596)
 
         hit_btn = Button(
@@ -772,24 +774,22 @@ class PygameGameUI:
         self._blit_text("结算确认", box.x + 20, box.y + 16, self.font_lg)
 
         s = self.game.engine.state
-        c = s.clancy
-        h = s.hoffman
+        p1 = s.p1
+        p2 = s.p2
         target = s.round_state.target_score
         winner = rd["pending_winner"]
-        if winner == "clancy":
-            result_text = f"预计胜者：克兰西（伤害 {rd['pending_damage']}）"
-        elif winner == "hoffman":
-            result_text = f"预计胜者：霍夫曼（伤害 {rd['pending_damage']}）"
+        if winner:
+            result_text = f"预计胜者：{winner}（伤害 {rd['pending_damage']}）"
         else:
             result_text = "预计结果：平局（伤害 0）"
         self._blit_text(result_text, box.x + 20, box.y + 56, self.font)
 
         # Cards and score comparison
-        c_cards = ([c.hidden_card.value] if c.hidden_card else []) + [x.value for x in c.hand]
-        h_cards = ([h.hidden_card.value] if h.hidden_card else []) + [x.value for x in h.hand]
-        self._blit_text(f"克兰西数字牌: {c_cards}  总点数: {c.total_score}", box.x + 20, box.y + 92, self.font_sm)
-        self._blit_text(f"霍夫曼数字牌: {h_cards}  总点数: {h.total_score}", box.x + 20, box.y + 118, self.font_sm)
-        self._blit_text(f"目标点数: {target}（对比 |C-{target}| 与 |H-{target}|）", box.x + 20, box.y + 144, self.font_sm, COLOR_DIM)
+        p1_cards = ([p1.hidden_card.value] if p1.hidden_card else []) + [x.value for x in p1.hand]
+        p2_cards = ([p2.hidden_card.value] if p2.hidden_card else []) + [x.value for x in p2.hand]
+        self._blit_text(f"P1 数字牌: {p1_cards}  总点数: {p1.total_score}", box.x + 20, box.y + 92, self.font_sm)
+        self._blit_text(f"P2 数字牌: {p2_cards}  总点数: {p2.total_score}", box.x + 20, box.y + 118, self.font_sm)
+        self._blit_text(f"目标点数: {target}", box.x + 20, box.y + 144, self.font_sm, COLOR_DIM)
 
         # Damage-affecting active trumps
         def damage_trumps(player_id: str) -> list[str]:
@@ -806,10 +806,10 @@ class PygameGameUI:
                     out.append(f"{name}(自己败时减伤{a.payload['shield_delta']:+d})")
             return out
 
-        c_dt = damage_trumps("clancy")
-        h_dt = damage_trumps("hoffman")
-        self._draw_short_line("克兰西伤害相关王牌　" + ("、".join(c_dt) or "无"), box.x + 20, box.y + 178, box.w - 40)
-        self._draw_short_line("霍夫曼伤害相关王牌　" + ("、".join(h_dt) or "无"), box.x + 20, box.y + 204, box.w - 40)
+        p1_dt = damage_trumps("P1")
+        p2_dt = damage_trumps("P2")
+        self._draw_short_line("P1 伤害相关王牌　" + ("、".join(p1_dt) or "无"), box.x + 20, box.y + 178, box.w - 40)
+        self._draw_short_line("P2 伤害相关王牌　" + ("、".join(p2_dt) or "无"), box.x + 20, box.y + 204, box.w - 40)
 
         self._blit_text(
             f"已确认：{', '.join(rd['settlement_confirmed_by']) if rd['settlement_confirmed_by'] else '无'}",
@@ -820,16 +820,16 @@ class PygameGameUI:
         )
         c_rect = pygame.Rect(box.centerx - 130, box.bottom + 16, 120, 40)
         o_rect = pygame.Rect(box.centerx + 10, box.bottom + 16, 120, 40)
-        c_enabled = "clancy" not in rd["settlement_confirmed_by"]
-        o_enabled = "hoffman" not in rd["settlement_confirmed_by"]
+        p1_enabled = "P1" not in rd["settlement_confirmed_by"]
+        p2_enabled = "P2" not in rd["settlement_confirmed_by"]
 
         def _settle(pid: str) -> None:
             if self.game.confirm_settlement(pid) and self.game.engine.state.match_over:
                 replay = self.game.save_current_replay(ai_opponent="BRT")
                 self._log(f"对局结束，回放: {replay}")
 
-        self._draw_button(Button(c_rect, "我方确认", lambda: _settle("clancy"), c_enabled))
-        self._draw_button(Button(o_rect, "对方确认", lambda: _settle("hoffman"), o_enabled))
+        self._draw_button(Button(c_rect, "P1 确认", lambda: _settle("P1"), p1_enabled))
+        self._draw_button(Button(o_rect, "P2 确认", lambda: _settle("P2"), p2_enabled))
 
     def _draw_lan_settlement_confirm_box(self, rd: dict) -> None:
         box = pygame.Rect(BATTLE_CENTER_X - 320, 150, 640, 300)
@@ -839,19 +839,17 @@ class PygameGameUI:
         self._blit_text("结算确认", box.x + 20, box.y + 16, self.font_lg)
 
         winner = rd["pending_winner"]
-        if winner == "clancy":
-            result_text = f"预计胜者：克兰西（伤害 {rd['pending_damage']}）"
-        elif winner == "hoffman":
-            result_text = f"预计胜者：霍夫曼（伤害 {rd['pending_damage']}）"
+        if winner:
+            result_text = f"预计胜者：{winner}（伤害 {rd['pending_damage']}）"
         else:
             result_text = "预计结果：平局（伤害 0）"
         self._blit_text(result_text, box.x + 20, box.y + 56, self.font)
 
         settlement = (self.lan_state or {}).get("settlement", {})
-        c = settlement.get("clancy", {})
-        h = settlement.get("hoffman", {})
-        self._blit_text(f"克兰西数字牌: {c.get('cards', '?')}  总点数: {c.get('score', '?')}", box.x + 20, box.y + 92, self.font_sm)
-        self._blit_text(f"霍夫曼数字牌: {h.get('cards', '?')}  总点数: {h.get('score', '?')}", box.x + 20, box.y + 118, self.font_sm)
+        p1 = settlement.get("P1", {})
+        p2 = settlement.get("P2", {})
+        self._blit_text(f"P1 数字牌: {p1.get('cards', '?')}  总点数: {p1.get('score', '?')}", box.x + 20, box.y + 92, self.font_sm)
+        self._blit_text(f"P2 数字牌: {p2.get('cards', '?')}  总点数: {p2.get('score', '?')}", box.x + 20, box.y + 118, self.font_sm)
         self._blit_text(f"目标点数: {rd['target']}", box.x + 20, box.y + 144, self.font_sm, COLOR_DIM)
         self._blit_text(
             f"已确认：{', '.join(rd['settlement_confirmed_by']) if rd['settlement_confirmed_by'] else '无'}",
@@ -868,7 +866,7 @@ class PygameGameUI:
 
     def _hidden_estimate(self, obs: dict) -> tuple[str, tuple[float, ...]]:
         belief = (self.lan_hidden_tracker.update(obs) if self.lan_mode
-                  else self.game.hidden_beliefs["clancy"])
+                  else self.game.hidden_beliefs["P1"])
         rd = obs["round"]
         if (not self.lan_mode
                 and belief.status == "estimated" and rd["last_action_was_stand"]

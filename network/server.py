@@ -99,7 +99,7 @@ class RoomServer:
             return
         role = self._role(ws)
         if role is None:
-            role = next((p for p in ("clancy", "hoffman") if p not in self.clients), None)
+            role = next((p for p in ("P1", "P2") if p not in self.clients), None)
             if role is None:
                 await self._send(ws, Message("join_rejected", {"message": "房间已满"}))
                 return

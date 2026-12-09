@@ -35,7 +35,7 @@ def join(**kw):
     return Message("join", {"protocol_version": PROTOCOL_VERSION, **kw})
 
 
-def request(server, pid="clancy", rid=1, kind="action", **kw):
+def request(server, pid="P1", rid=1, kind="action", **kw):
     obs = server.game.observation(pid)
     return Message(kind, {"player_id": pid, "request_id": rid, "match_id": obs["match_id"],
                           "round_index": obs["round"]["index"], "expected_sequence": obs["observation_sequence"],
@@ -77,8 +77,8 @@ def test_repeat_join_never_delivers_other_private_view_and_disconnect_cleans_sea
     async def check():
         a = Peer([join(), join()])
         await server._handler(a)
-        assert [x["payload"]["role"] for x in a.sent if x["type"] == "join_ack"] == ["clancy", "clancy"]
-        assert {x["payload"]["viewer"]["id"] for x in a.sent if x["type"] == "state"} == {"clancy"}
+        assert [x["payload"]["role"] for x in a.sent if x["type"] == "join_ack"] == ["P1", "P1"]
+        assert {x["payload"]["viewer"]["id"] for x in a.sent if x["type"] == "state"} == {"P1"}
         assert server.clients == {} and server._last_request == {}
     asyncio.run(check())
 
@@ -86,7 +86,8 @@ def test_repeat_join_never_delivers_other_private_view_and_disconnect_cleans_sea
 def test_full_room_and_bad_versions_cannot_acquire_seats(server):
     async def check():
         old, wrong = Peer(), Peer()
-        await server._join(old, Message("join", {}))
+        await server._join(old, join(protocol_version=2))
+        assert old.sent[-1]["type"] == "join_rejected"
         await server._join(wrong, join(rule_version="wrong"))
         assert not server.clients
         await pair(server)
@@ -103,13 +104,13 @@ def test_dead_recipient_does_not_drop_healthy_player_and_pauses_room(server):
         a, b = await pair(server)
         b.fail = True
         await server._broadcast_state()
-        assert server.clients == {"clancy": a}
+        assert server.clients == {"P1": a}
         assert a.sent[-1]["payload"]["network"]["ready"] is False
         await server._command(a, request(server))
         assert result(a)["code"] == "not_ready"
         replacement = Peer()
         await server._join(replacement, join())
-        assert server.clients["hoffman"] is replacement
+        assert server.clients["P2"] is replacement
     asyncio.run(check())
 
 
@@ -121,7 +122,7 @@ def test_slow_recipient_is_evicted_before_healthy_command_deadline(server):
             await asyncio.Future()
         b.send = never_send
         await asyncio.wait_for(server._broadcast_state(), .8)
-        assert server.clients == {"clancy": a}
+        assert server.clients == {"P1": a}
         assert a.sent[-1]["payload"]["network"]["ready"] is False
     asyncio.run(check())
 
@@ -130,7 +131,7 @@ def test_duplicate_or_stale_slot_cannot_play_next_card(server):
     async def check():
         a, b = await pair(server)
         cards = [c for c in server.game.engine.trump_library.cards if "shield" in c.id][:2]
-        server.game.engine.state.clancy.trump_hand = cards[:]
+        server.game.engine.state.p1.trump_hand = cards[:]
         first = request(server, action_type="use_trump", trump_index=0)
         await server._command(a, first)
         assert result(a)["ok"]
@@ -139,20 +140,20 @@ def test_duplicate_or_stale_slot_cannot_play_next_card(server):
         stale = Message("action", {**first.payload, "request_id": 2})
         await server._command(a, stale)
         assert result(a)["code"] == "stale_state"
-        assert server.game.engine.state.clancy.used_trumps == [cards[0].id]
+        assert server.game.engine.state.p1.used_trumps == [cards[0].id]
         await server._command(a, request(server, rid=3, action_type="use_trump", trump_index=0))
         assert result(a)["ok"]
-        assert server.game.engine.state.clancy.used_trumps == [c.id for c in cards]
+        assert server.game.engine.state.p1.used_trumps == [c.id for c in cards]
     asyncio.run(check())
 
 
 def test_both_confirm_same_snapshot_successfully_but_old_round_is_rejected(server):
     async def check():
         a, b = await pair(server)
-        server.game.act("clancy", GameAction("stand"))
-        server.game.act("hoffman", GameAction("stand"))
+        server.game.act("P1", GameAction("stand"))
+        server.game.act("P2", GameAction("stand"))
         ca = request(server, kind="settlement_confirm")
-        cb = request(server, pid="hoffman", kind="settlement_confirm")
+        cb = request(server, pid="P2", kind="settlement_confirm")
         old_round = server.game.engine.state.round_state.round_index
         await server._command(a, ca)
         assert result(a)["ok"]

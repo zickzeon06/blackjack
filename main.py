@@ -24,40 +24,40 @@ def run_cli(project_root: Path) -> None:
     opponent = BRTPolicy(game.engine.config)
     print(f"=== 21 Trump {__version__} · BRT ===")
     while not game.engine.state.match_over:
-        obs = game.observation("clancy")
+        obs = game.observation("P1")
         rd = obs["round"]
         me = obs["viewer"]
         op = obs["opponent"]
-        print(f"\nRound {rd['index']} current={rd['current_player']} damage={rd['damage']} target={rd['target']}")
-        print(f"You: score={me['score']} hand={me['hand']} hidden={me['hidden_card']} trumps={me['trumps']}")
-        print(f"Hoffman: open={op['open_hand']} score_open={op['score_open']} trumps={op['trump_count']}")
+        print(f"\nRound {rd['index']} opener={rd['opening_player']} current={rd['current_player']} damage={rd['damage']} target={rd['target']}")
+        print(f"P1 (you): score={me['score']} hand={me['hand']} hidden={me['hidden_card']} trumps={me['trumps']}")
+        print(f"P2: open={op['open_hand']} score_open={op['score_open']} trumps={op['trump_count']}")
 
         if rd["settlement_pending"]:
             scores = obs["settlement"]
-            print(f"Settlement: {scores['clancy']['score']} vs {scores['hoffman']['score']}")
-            game.confirm_settlement("clancy")
-            game.confirm_settlement("hoffman")
+            print(f"Settlement: {scores['P1']['score']} vs {scores['P2']['score']}")
+            game.confirm_settlement("P1")
+            game.confirm_settlement("P2")
             continue
 
-        if rd["current_player"] == "clancy":
+        if rd["current_player"] == "P1":
             cmd = input("Action [h=hit,s=stand,t or t <idx>=use trump,q=quit]: ").strip().lower()
             if cmd == "q":
                 break
             if cmd == "h":
-                res = game.act("clancy", GameAction("hit"))
+                res = game.act("P1", GameAction("hit"))
             elif cmd == "s":
-                res = game.act("clancy", GameAction("stand"))
+                res = game.act("P1", GameAction("stand"))
             elif cmd.startswith("t"):
-                res = game.act("clancy", GameAction("use_trump", trump_index=_parse_trump_index(cmd)))
+                res = game.act("P1", GameAction("use_trump", trump_index=_parse_trump_index(cmd)))
             else:
                 print("Invalid action")
                 continue
             print(res.message)
         else:
-            ai_obs = game.observation("hoffman")
+            ai_obs = game.observation("P2")
             action = opponent.act_public(ai_obs)
-            res = game.act("hoffman", action)
-            print(f"Hoffman: {res.message}")
+            res = game.act("P2", action)
+            print(f"P2: {res.message}")
 
     replay = game.save_current_replay(ai_opponent="BRT")
     print(f"Match ended, replay saved: {replay}")
@@ -70,7 +70,8 @@ async def run_client(uri: str) -> None:
         nonlocal last_state
         last_state = payload
         print(
-            f"[state] round={payload['round']['index']} "
+            f"[state] seat={payload['viewer']['id']} round={payload['round']['index']} "
+            f"opener={payload['round']['opening_player']} "
             f"current={payload['round']['current_player']} your_score={payload['viewer']['score']}"
         )
 

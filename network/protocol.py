@@ -3,7 +3,7 @@
 from core.models.action import GameAction
 from network.messages import Message
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 
 
 def encode_action(player_id: str, action: GameAction) -> Message:
@@ -26,7 +26,7 @@ def decode_action(msg: Message) -> tuple[str, GameAction]:
     index = p.get("trump_index")
     if p["action_type"] == "use_trump" and (type(index) is not int or index < 0):
         raise ValueError("Invalid trump_index")
-    if p.get("target_player_id") not in (None, "clancy", "hoffman"):
+    if p.get("target_player_id") not in (None, "P1", "P2"):
         raise ValueError("Invalid target_player_id")
     return p.get("player_id", ""), GameAction(
         action_type=p["action_type"],

@@ -34,8 +34,8 @@ class GameEngine:
         self.rng = random.Random(self.seed)
         self.state = GameState(
             config=config,
-            clancy=PlayerState("clancy", "克兰西", hp=config.starting_hp),
-            hoffman=PlayerState("hoffman", "霍夫曼", hp=config.starting_hp),
+            p1=PlayerState("P1", "P1", hp=config.starting_hp),
+            p2=PlayerState("P2", "P2", hp=config.starting_hp),
         )
         self.state.rule_version = config.build_rule_version(trump_library.hash())
         self._reveal_overrides: dict[str, int] = {}
@@ -239,7 +239,7 @@ class GameEngine:
         return n
 
     def clear_go_for_effects(self) -> None:
-        for pid in ("clancy", "hoffman"):
+        for pid in ("P1", "P2"):
             player = self.state.get_player(pid)
             player.active_trumps = [a for a in player.active_trumps if a.effect_type != "go_for"]
         self.log_event("clear_go_for")
@@ -247,7 +247,7 @@ class GameEngine:
 
     def refresh_target_from_table(self) -> None:
         go_for_cards: list[tuple[int, int]] = []
-        for pid in ("clancy", "hoffman"):
+        for pid in ("P1", "P2"):
             for a in self.state.get_player(pid).active_trumps:
                 if a.effect_type != "go_for":
                     continue
@@ -284,7 +284,7 @@ class GameEngine:
     def start_round(self, first_round: bool = False) -> None:
         s = self.state.round_state
         s.round_index = s.round_index + 1 if not first_round else 1
-        s.current_player_id = "clancy"
+        s.current_player_id = s.opening_player_id
         s.current_damage = self.config.base_damage
         s.target_score = self.config.target_score
         s.settlement_ready = False
@@ -299,13 +299,13 @@ class GameEngine:
 
         # Every round starts with exactly the same eleven physical number
         # values. Clear BOTH players before re-dealing; there is no discard pile.
-        for p in (self.state.clancy, self.state.hoffman):
+        for p in (self.state.p1, self.state.p2):
             p.clear_round_cards()
             p.hidden_revision += 1
         self._reset_deck()
         if first_round:
             self._reset_trump_deck()
-        for p in (self.state.clancy, self.state.hoffman):
+        for p in (self.state.p1, self.state.p2):
             if self.config.enable_hidden_card:
                 p.hidden_card = NumberCard(self._draw_value())
             self.draw_card(p.player_id)
@@ -318,7 +318,7 @@ class GameEngine:
         self.state.round_logs.append(payload)
         # Capture knowledge at the time of the event, not from the future
         # position of returned cards. No opponent private value is read here.
-        for pid in ("clancy", "hoffman"):
+        for pid in ("P1", "P2"):
             me, op = self.state.get_player(pid), self.state.get_opponent(pid)
             epoch = (self.state.round_state.round_index, op.hidden_revision)
             evidence = self._hidden_evidence.get(pid)
@@ -409,12 +409,12 @@ class GameEngine:
 
     def _switch_turn(self) -> None:
         current = self.state.round_state.current_player_id
-        self.state.round_state.current_player_id = "hoffman" if current == "clancy" else "clancy"
+        self.state.round_state.current_player_id = "P2" if current == "P1" else "P1"
 
     def resolve_round(self, forced: bool = False) -> None:
         s = self.state.round_state
-        p1 = self.state.clancy
-        p2 = self.state.hoffman
+        p1 = self.state.p1
+        p2 = self.state.p2
 
         if s.winner_player_id is None:
             t = s.target_score
@@ -457,7 +457,7 @@ class GameEngine:
         s = self.state.round_state
         if not s.settlement_pending:
             return False
-        if player_id not in ("clancy", "hoffman"):
+        if player_id not in ("P1", "P2"):
             return False
         s.settlement_confirmed_by.add(player_id)
         self.log_event("settlement_confirm", actor=player_id, confirmed=sorted(s.settlement_confirmed_by))
@@ -484,7 +484,7 @@ class GameEngine:
         else:
             self.log_event("round_result", winner=None, damage=0, forced=False)
 
-        if self.state.clancy.hp <= 0 or self.state.hoffman.hp <= 0:
+        if self.state.p1.hp <= 0 or self.state.p2.hp <= 0:
             self.state.match_over = True
             s.settlement_pending = False
             return True

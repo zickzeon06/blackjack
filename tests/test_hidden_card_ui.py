@@ -20,36 +20,36 @@ def app(temp_project, monkeypatch):
 
 
 def test_harvest_progress_visible_on_both_sides(app):
-    player = app.game.engine.state.clancy
+    player = app.game.engine.state.p1
     player.trump_hand = [app.card_defs["harvest"], app.card_defs["two_card"]]
     for progress in ("1/2", "0/2"):
-        assert app.game.act("clancy", GameAction("use_trump", trump_index=0)).ok
+        assert app.game.act("P1", GameAction("use_trump", trump_index=0)).ok
         app.lan_mode = False
         app.render()
         assert any("丰收" in text and progress in text for _, text in app.hover_targets)
         app.lan_mode = True
-        app.lan_role = "hoffman"
-        app.lan_state = app.game.observation("hoffman")
+        app.lan_role = "P2"
+        app.lan_state = app.game.observation("P2")
         app.render()
         assert any("丰收" in text and progress in text for _, text in app.hover_targets)
 
 
 def test_local_actions_update_probabilities_even_without_rendering(app):
-    initial = app.game.hidden_beliefs["clancy"]
-    app.game.act("clancy", GameAction("hit"))
-    value = app.game.observation("clancy")["viewer"]["hand"][-1]
+    initial = app.game.hidden_beliefs["P1"]
+    app.game.act("P1", GameAction("hit"))
+    value = app.game.observation("P1")["viewer"]["hand"][-1]
     assert initial.probabilities[value - 1] > 0
-    assert app.game.hidden_beliefs["clancy"].probabilities[value - 1] == 0
+    assert app.game.hidden_beliefs["P1"].probabilities[value - 1] == 0
     app.render()
-    app.game.act("hoffman", GameAction("stand"))
-    app.game.act("clancy", GameAction("stand"))
-    assert app.game.hidden_beliefs["clancy"].status == "revealed"
+    app.game.act("P2", GameAction("stand"))
+    app.game.act("P1", GameAction("stand"))
+    assert app.game.hidden_beliefs["P1"].status == "revealed"
     app.render()
 
 
 def test_lan_handles_every_snapshot_and_rejects_unsupported_deck_config(app):
     app.lan_mode = True
-    obs = app.game.observation("clancy")
+    obs = app.game.observation("P1")
     obs["rules"]["number_decks"] = 1
     obs["viewer"]["hidden_card"] = 1
     obs["viewer"]["hand"] = [2]
@@ -81,10 +81,10 @@ def test_probability_toggle_survives_reset(app):
 
 
 def test_deduced_probability_can_render_before_reveal(app):
-    truth = app.game.engine.state.hoffman.hidden_card.value
-    app.game.engine.draw_specific_card_if_exists("clancy", truth)
+    truth = app.game.engine.state.p2.hidden_card.value
+    app.game.engine.draw_specific_card_if_exists("P1", truth)
     app.game._observe_hidden()
-    assert app.game.hidden_beliefs["clancy"].status == "deduced"
+    assert app.game.hidden_beliefs["P1"].status == "deduced"
     app.render()
 
 
@@ -105,7 +105,7 @@ def test_right_hand_empty_full_and_direct_play(app, monkeypatch):
     from ui.pygame_app import HAND_PANEL
 
     lines = rendered_text(app, monkeypatch)
-    player = app.game.engine.state.clancy
+    player = app.game.engine.state.p1
     player.trump_hand.clear()
     app.render()
     assert "0/25" in lines and "暂无王牌" in lines
@@ -134,7 +134,7 @@ def test_right_hand_empty_full_and_direct_play(app, monkeypatch):
     assert len(player.trump_hand) == 24
     app._handle_click(app._confirm_button_rect().center)
     assert app.pending_action is None
-    assert app.game.act("clancy", GameAction("stand")).ok
+    assert app.game.act("P1", GameAction("stand")).ok
     app.render()
     app._resolve_hover(slots[0][2].center)
     assert app.card_defs["shield"].description in app.hover_text
@@ -148,9 +148,9 @@ def test_lan_hand_uses_host_limit_and_preserves_page_indices(app, monkeypatch):
 
     lines = rendered_text(app, monkeypatch)
     app.lan_mode = True
-    app.lan_role = "hoffman"
-    assert app.game.act("clancy", GameAction("stand")).ok
-    obs = app.game.observation("hoffman")
+    app.lan_role = "P2"
+    assert app.game.act("P1", GameAction("stand")).ok
+    obs = app.game.observation("P2")
     assert obs["rules"]["max_trump_in_hand"] == app.game.engine.config.max_trump_in_hand
     obs["rules"]["max_trump_in_hand"] = 40
     obs["viewer"]["trumps"] = ["shield"] * (HAND_PAGE_SIZE + 1)
@@ -159,6 +159,10 @@ def test_lan_hand_uses_host_limit_and_preserves_page_indices(app, monkeypatch):
     sent = []
     monkeypatch.setattr(app, "_send_lan_action", sent.append)
     app.render()
+    assert {"P2（你）", "P1（对手）", "第 1 小局    P1 先手", "轮到 P2"} <= set(lines)
+    # P2 is local and acting, so the green turn strip belongs on the bottom.
+    pixel = app.screen.get_at((10, app.screen.get_height() - 1))
+    assert pixel.g > pixel.r
     assert f"{HAND_PAGE_SIZE + 1}/40" in lines
     point = next(app._hand_slots(obs["viewer"]["trumps"]))[2].center
     app._handle_click(point)
@@ -181,12 +185,12 @@ def test_brt_panel_uses_player_evidence_and_only_opponent_stand(app):
     from ai.agents.brt import worlds
 
     app._go_battle()
-    assert app.game.act("clancy", GameAction("stand")).ok
+    assert app.game.act("P1", GameAction("stand")).ok
     obs = app.observation()
-    assert app._hidden_estimate(obs) == ("estimated", app.game.hidden_beliefs["clancy"].probabilities)
-    assert app.game.act("hoffman", GameAction("hit")).ok
-    assert app.game.act("clancy", GameAction("hit")).ok
-    assert app.game.act("hoffman", GameAction("stand")).ok
+    assert app._hidden_estimate(obs) == ("estimated", app.game.hidden_beliefs["P1"].probabilities)
+    assert app.game.act("P2", GameAction("hit")).ok
+    assert app.game.act("P1", GameAction("hit")).ok
+    assert app.game.act("P2", GameAction("stand")).ok
     obs = app.observation()
     status, probabilities = app._hidden_estimate(obs)
     assert status == "weighted"
@@ -195,7 +199,7 @@ def test_brt_panel_uses_player_evidence_and_only_opponent_stand(app):
         assert probabilities[total - sum(obs["opponent"]["open_hand"]) - 1] == pytest.approx(probability)
     assert probabilities[obs["viewer"]["hidden_card"] - 1] == 0
     app.render()
-    assert app.game.act("clancy", GameAction("stand")).ok
+    assert app.game.act("P1", GameAction("stand")).ok
     assert app._hidden_estimate(app.observation())[0] == "revealed"
 
 
@@ -208,29 +212,42 @@ def test_menu_has_one_brt_opponent_and_lan(app):
     app.buttons[0].on_click()
     assert app.scene == "battle"
     assert isinstance(app.opponent, BRTPolicy)
-    assert app.game.act("clancy", GameAction("stand")).ok
-    expected = app.opponent.act_public(app.game.observation("hoffman"))
+    assert app.game.act("P1", GameAction("stand")).ok
+    expected = app.opponent.act_public(app.game.observation("P2"))
     app.tick_logic()
-    assert app.pending_action.actor == "hoffman"
+    assert app.pending_action.actor == "P2"
     assert app.pending_action.action == expected
     app.render()
 
 
+def test_brt_opens_second_round_and_ui_keeps_seats(app, monkeypatch):
+    for seat in ("P1", "P2"):
+        assert app.game.act(seat, GameAction("stand")).ok
+    app.game.confirm_settlement("P2")
+    app.game.confirm_settlement("P1")
+    lines = rendered_text(app, monkeypatch)
+    app.render()
+    assert {"P1（你）", "P2（对手）", "第 2 小局    P2 先手"} <= set(lines)
+    assert not app._can_act(app.observation())
+    app.tick_logic()
+    assert app.pending_action.actor == "P2"
+
+
 def test_local_final_confirmation_saves_replay(app):
     state = app.game.engine.state
-    state.clancy.hp = state.hoffman.hp = 1
+    state.p1.hp = state.p2.hp = 1
     state.round_state.target_score = 21
     from core.models.card import NumberCard
-    state.clancy.hand = [NumberCard(11)]
-    state.hoffman.hand = [NumberCard(1)]
-    state.clancy.hidden_card = state.hoffman.hidden_card = None
-    state.hoffman.wins = 99
-    for pid in ("clancy", "hoffman"):
+    state.p1.hand = [NumberCard(11)]
+    state.p2.hand = [NumberCard(1)]
+    state.p1.hidden_card = state.p2.hidden_card = None
+    state.p2.wins = 99
+    for pid in ("P1", "P2"):
         assert app.game.act(pid, GameAction("stand")).ok
-    for label in ("我方确认", "对方确认"):
+    for label in ("P1 确认", "P2 确认"):
         app.render()
         next(b for b in app.buttons if b.label == label).on_click()
-    assert state.match_over and state.hoffman.hp == 0
+    assert state.match_over and state.p2.hp == 0
     saved, = (app.project_root / "data/replays").glob("*.json")
     payload = json.loads(saved.read_text(encoding="utf-8"))
     assert payload["ai_opponent"] == "BRT"
@@ -239,7 +256,7 @@ def test_local_final_confirmation_saves_replay(app):
 def test_stale_lan_events_cannot_reopen_battle_after_leaving(app):
     app.lan_mode = True
     token = app.lan_connection_token
-    obs = app.game.observation("clancy")
+    obs = app.game.observation("P1")
     obs["network"] = {"ready": True}
     app.lan_queue.put(("lan_event", (token, "state", obs)))
     app._go_menu()

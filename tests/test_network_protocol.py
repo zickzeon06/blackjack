@@ -15,55 +15,54 @@ def test_message_serialize_roundtrip() -> None:
 
 
 def test_action_protocol_roundtrip() -> None:
-    src = encode_action("clancy", GameAction("use_trump", trump_index=1))
+    src = encode_action("P1", GameAction("use_trump", trump_index=1))
     pid, action = decode_action(src)
-    assert pid == "clancy"
+    assert pid == "P1"
     assert action.action_type == "use_trump"
     assert action.trump_index == 1
 
 
 def test_settlement_observation_reveals_scores_for_lan() -> None:
     svc = GameService(Path(__file__).resolve().parents[1], randomize_seed=False)
-    svc.act("clancy", GameAction("stand"))
-    svc.act("hoffman", GameAction("stand"))
-    obs = svc.observation("clancy")
+    svc.act("P1", GameAction("stand"))
+    svc.act("P2", GameAction("stand"))
+    obs = svc.observation("P1")
     assert obs["round"]["settlement_pending"] is True
     assert "settlement" in obs
-    assert isinstance(obs["settlement"]["clancy"]["cards"], list)
-    assert isinstance(obs["settlement"]["hoffman"]["score"], int)
+    assert isinstance(obs["settlement"]["P1"]["cards"], list)
+    assert isinstance(obs["settlement"]["P2"]["score"], int)
 
 
 def test_double_confirm_advances_to_new_round() -> None:
     """Both players must confirm settlement before a new round starts."""
     svc = GameService(Path(__file__).resolve().parents[1], randomize_seed=False)
-    svc.act("clancy", GameAction("stand"))
-    svc.act("hoffman", GameAction("stand"))
+    svc.act("P1", GameAction("stand"))
+    svc.act("P2", GameAction("stand"))
     assert svc.engine.state.round_state.settlement_pending is True
     round_before = svc.engine.state.round_state.round_index
 
     # First confirm: should not advance (returns False).
-    ok1 = svc.confirm_settlement("clancy")
+    ok1 = svc.confirm_settlement("P1")
     assert ok1 is False
     assert svc.engine.state.round_state.settlement_pending is True
     assert svc.engine.state.round_state.round_index == round_before
 
     # Second confirm: advances to new round (returns True).
-    ok2 = svc.confirm_settlement("hoffman")
+    ok2 = svc.confirm_settlement("P2")
     assert ok2 is True
     assert svc.engine.state.round_state.settlement_pending is False
     assert svc.engine.state.round_state.round_index == round_before + 1
-    # New round: clancy goes first, fresh cards dealt.
-    assert svc.engine.state.round_state.current_player_id == "clancy"
-    assert len(svc.engine.state.clancy.hand) > 0
+    assert svc.engine.state.round_state.current_player_id == "P2"
+    assert len(svc.engine.state.p1.hand) > 0
 
 
 def test_settlement_confirm_idempotent() -> None:
     """Confirming twice as the same player should not double-count."""
     svc = GameService(Path(__file__).resolve().parents[1], randomize_seed=False)
-    svc.act("clancy", GameAction("stand"))
-    svc.act("hoffman", GameAction("stand"))
-    svc.confirm_settlement("clancy")
-    svc.confirm_settlement("clancy")  # duplicate
+    svc.act("P1", GameAction("stand"))
+    svc.act("P2", GameAction("stand"))
+    svc.confirm_settlement("P1")
+    svc.confirm_settlement("P1")  # duplicate
     # Still only 1 confirmation recorded.
     assert len(svc.engine.state.round_state.settlement_confirmed_by) == 1
     assert svc.engine.state.round_state.settlement_pending is True

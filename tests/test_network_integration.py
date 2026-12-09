@@ -35,17 +35,23 @@ def test_real_two_clients_actions_confirmation_and_disconnect(temp_project):
             old = a.last_state
             assert await a.send_action(GameAction("stand"), snapshot=old)
             assert not await a.send_action(GameAction("stand"), snapshot=old)
-            await eventually(lambda: a.pending_request is None and b.last_state["round"]["current_player"] == "hoffman")
+            await eventually(lambda: a.pending_request is None and b.last_state["round"]["current_player"] == "P2")
             assert await b.send_action(GameAction("stand"))
             await eventually(lambda: all(c.last_state["round"]["settlement_pending"] and c.pending_request is None for c in clients))
             snapshots = [c.last_state for c in clients]
             assert all(await asyncio.gather(*(c.confirm_settlement(snapshot=s) for c, s in zip(clients, snapshots))))
             await eventually(lambda: all(c.last_state["round"]["index"] == 2 and c.pending_request is None for c in clients))
+            assert [c.player_id for c in clients] == ["P1", "P2"]
+            assert all(c.last_state["round"]["opening_player"] == "P2" for c in clients)
+            assert not a.last_state["available_actions"]["stand"]
+            assert await b.send_action(GameAction("stand"))
+            await eventually(lambda: all(c.last_state["round"]["current_player"] == "P1" for c in clients))
+            assert all(c.last_state["round"]["opening_player"] == "P2" for c in clients)
             await b.close()
             await eventually(lambda: not a.last_state["network"]["ready"])
             assert not await a.send_action(GameAction("hit"))
             # An unexpected socket close clears the remaining client state.
-            await room.clients["clancy"].close()
+            await room.clients["P1"].close()
             await a.wait_closed()
             assert a.last_state is None and a.player_id == "" and disconnected
             await a.close()
@@ -93,8 +99,8 @@ def test_missing_command_ack_closes_connection_instead_of_retrying(temp_project)
         received = []
         async def silent_server(ws):
             await ws.recv()
-            await ws.send(Message("join_ack", {"role": "clancy", "protocol_version": PROTOCOL_VERSION}).to_json())
-            obs = room.game.observation("clancy")
+            await ws.send(Message("join_ack", {"role": "P1", "protocol_version": PROTOCOL_VERSION}).to_json())
+            obs = room.game.observation("P1")
             obs["network"] = {"ready": True, "ack_request_id": 0}
             await ws.send(Message("state", obs).to_json())
             async for raw in ws:

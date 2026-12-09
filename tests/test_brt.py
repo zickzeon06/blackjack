@@ -16,7 +16,7 @@ def game(temp_project):
 
 
 def position(game, hidden, own, rival, cards, *, known=False, last=True, damage=1):
-    obs = game.get_observation('clancy')
+    obs = game.get_observation('P1')
     obs['viewer'].update(hidden_card=hidden, hand=own, score=hidden + sum(own), trumps=cards)
     obs['opponent'].update(open_hand=rival[1:], hidden_known=known, trump_count=0)
     if known:
@@ -56,16 +56,16 @@ def test_looks_past_first_number_and_replans(game):
 
 def test_unseen_changes_cannot_change_choice(game):
     policy = BRTPolicy(game.config)
-    view = game.get_observation('clancy')
+    view = game.get_observation('P1')
     cached = deepcopy(view)
     before = policy.scores(view)
     assert view == cached
-    other = game.state.hoffman
+    other = game.state.p2
     truth = other.hidden_card.value
     other.hidden_card = NumberCard(game.state.deck.pop())
     game.state.deck.insert(0, truth)
     other.trump_hand.reverse()
-    assert policy.scores(game.get_observation('clancy')) == before
+    assert policy.scores(game.get_observation('P1')) == before
 
 
 def test_returned_card_is_drawable_but_never_hidden(game):
@@ -89,7 +89,7 @@ def test_returned_card_is_drawable_but_never_hidden(game):
 )
 def test_projection_matches_engine(game, cards):
     defs = {c.id: c for c in game.trump_library.enabled_cards}
-    me, op = game.state.clancy, game.state.hoffman
+    me, op = game.state.p1, game.state.p2
     me.trump_hand = [defs[c] for c in cards]
     expected = project(
         cards,
@@ -101,7 +101,7 @@ def test_projection_matches_engine(game, cards):
         game.config.target_score,
     )
     for _ in cards:
-        assert game.apply_action('clancy', GameAction('use_trump', trump_index=0)).ok
+        assert game.apply_action('P1', GameAction('use_trump', trump_index=0)).ok
     assert expected == (me.total_score, op.total_score)
 
 

@@ -10,7 +10,7 @@ from services.game_service import GameService
 
 def test_save_replay_serializes_config_and_actual_seed(temp_project) -> None:
     service = GameService(temp_project, seed=12345)
-    service.act("clancy", GameAction("hit"))
+    service.act("P1", GameAction("hit"))
     saved = service.save_current_replay()
     payload = json.loads(saved.read_text(encoding="utf-8"))
     assert payload["app_version"] == __version__
@@ -19,12 +19,12 @@ def test_save_replay_serializes_config_and_actual_seed(temp_project) -> None:
     assert payload["seed"] == 12345
     assert payload["rule_version"] == service.engine.state.rule_version
     assert payload["logs"] == service.engine.state.round_logs
-    assert payload["final"]["clancy"]["hp"] == service.engine.state.clancy.hp
+    assert payload["final"]["P1"]["hp"] == service.engine.state.p1.hp
     replayed = GameEngine(
         GameRuleConfig(**payload["config"]), service.engine.trump_library,
         seed=payload["seed"],
     )
-    replayed.apply_action("clancy", GameAction("hit"))
+    replayed.apply_action("P1", GameAction("hit"))
     assert replayed.state.round_logs == payload["logs"]
 
 

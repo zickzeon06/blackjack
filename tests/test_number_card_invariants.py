@@ -13,7 +13,7 @@ from services.game_service import GameService
 
 def assert_one_set(engine):
     values = list(engine.state.deck)
-    for p in (engine.state.clancy, engine.state.hoffman):
+    for p in (engine.state.p1, engine.state.p2):
         values.extend(c.value for c in p.hand)
         if p.hidden_card:
             values.append(p.hidden_card.value)
@@ -43,20 +43,20 @@ def test_engine_revalidates_mutated_config(temp_project):
 
 def test_each_round_resets_all_eleven_and_preserves_match_progress(temp_project):
     engine = GameService(temp_project, seed=23).engine
-    engine.state.clancy.hp = 7
-    engine.state.clancy.wins = 4
+    engine.state.p1.hp = 7
+    engine.state.p1.wins = 4
     for _ in range(30):
         assert_one_set(engine)
         assert len(engine.state.deck) == 7  # two hidden + two visible
-        trumps_before = len(engine.state.clancy.trump_hand)
+        trumps_before = len(engine.state.p1.trump_hand)
         for _ in range(3):
-            engine.draw_card("clancy")
+            engine.draw_card("P1")
         index = engine.state.round_state.round_index
         engine.start_round()
         assert engine.state.round_state.round_index == index + 1
-        assert len(engine.state.clancy.trump_hand) == min(
+        assert len(engine.state.p1.trump_hand) == min(
             engine.config.max_trump_in_hand, trumps_before + engine.config.draw_trump_per_round)
-        assert (engine.state.clancy.hp, engine.state.clancy.wins) == (7, 4)
+        assert (engine.state.p1.hp, engine.state.p1.wins) == (7, 4)
     assert_one_set(engine)
 
 
@@ -64,16 +64,16 @@ def test_each_round_resets_all_eleven_and_preserves_match_progress(temp_project)
 def test_empty_number_deck_never_refills_mid_round(temp_project, draw):
     engine = GameService(temp_project, seed=11).engine
     while engine.state.deck:
-        engine.draw_card("clancy")
-    hidden = engine.state.hoffman.hidden_card.value
+        engine.draw_card("P1")
+    hidden = engine.state.p2.hidden_card.value
     if draw == "ordinary":
-        card = engine.draw_card("clancy")
+        card = engine.draw_card("P1")
     elif draw == "specific":
-        card = engine.draw_specific_card_if_exists("clancy", hidden)
+        card = engine.draw_specific_card_if_exists("P1", hidden)
     else:
-        card = engine.draw_perfect_card("clancy", 21)
+        card = engine.draw_perfect_card("P1", 21)
     assert card is None
-    assert not engine.get_available_actions("clancy")["hit"]
+    assert not engine.get_available_actions("P1")["hit"]
     assert_one_set(engine)
 
 
@@ -82,7 +82,7 @@ def test_return_shuffles_and_can_redraw_same_or_different(temp_project, monkeypa
     outcomes = set()
     for seed in range(100):
         engine = deepcopy(template)
-        returned = engine.state.clancy.hand[-1].value
+        returned = engine.state.p1.hand[-1].value
         remaining_before = set(engine.state.deck)
         engine.rng.seed(seed)
         calls = []
@@ -91,10 +91,10 @@ def test_return_shuffles_and_can_redraw_same_or_different(temp_project, monkeypa
             calls.append(True)
             shuffle()
         monkeypatch.setattr(engine, "_shuffle_deck", spy)
-        assert engine.remove_last_number_card("clancy") == returned
+        assert engine.remove_last_number_card("P1") == returned
         assert calls == [True]
         assert set(engine.state.deck) == remaining_before | {returned}
-        picked = engine.draw_card("clancy").value
+        picked = engine.draw_card("P1").value
         outcomes.add(picked == returned)
         assert_one_set(engine)
     assert outcomes == {True, False}
@@ -103,28 +103,28 @@ def test_return_shuffles_and_can_redraw_same_or_different(temp_project, monkeypa
 def test_only_returned_card_in_deck_can_be_drawn_again(temp_project):
     engine = GameService(temp_project, seed=13).engine
     while engine.state.deck:
-        engine.draw_card("clancy")
-    value = engine.remove_last_number_card("clancy")
+        engine.draw_card("P1")
+    value = engine.remove_last_number_card("P1")
     assert engine.state.deck == [value]
-    assert engine.draw_card("clancy").value == value
+    assert engine.draw_card("P1").value == value
     assert_one_set(engine)
 
 
 def test_returned_value_is_drawable_but_not_opponents_unchanged_hidden(temp_project):
     engine = GameService(temp_project, seed=7).engine
     belief = RuleHiddenBelief()
-    belief.update(engine.get_observation("clancy"))
-    value = engine.remove_last_number_card("clancy")
+    belief.update(engine.get_observation("P1"))
+    value = engine.remove_last_number_card("P1")
     assert value in engine.state.deck
-    assert belief.update(engine.get_observation("clancy")).probabilities[value - 1] == 0
-    assert engine.draw_specific_card_if_exists("clancy", value).value == value
+    assert belief.update(engine.get_observation("P1")).probabilities[value - 1] == 0
+    assert engine.draw_specific_card_if_exists("P1", value).value == value
     assert_one_set(engine)
 
 
 def test_failed_specific_draw_of_unseen_value_identifies_hidden_each_round(temp_project):
     engine = GameService(temp_project, seed=1).engine
     for _ in range(20):
-        for pid in ("clancy", "hoffman"):
+        for pid in ("P1", "P2"):
             obs = engine.get_observation(pid)
             seen = set(obs["viewer"]["hand"] + obs["opponent"]["open_hand"] + [obs["viewer"]["hidden_card"]])
             for x in set(range(1, 12)) - seen:
@@ -140,10 +140,10 @@ def test_hidden_replacement_returns_old_card_and_keeps_all_values(temp_project):
     outcomes = set()
     for seed in range(60):
         engine = deepcopy(template)
-        old = engine.state.hoffman.hidden_card.value
+        old = engine.state.p2.hidden_card.value
         engine.rng.seed(seed)
-        engine.replace_hidden_card("hoffman")
-        new = engine.state.hoffman.hidden_card.value
+        engine.replace_hidden_card("P2")
+        new = engine.state.p2.hidden_card.value
         outcomes.add(new == old)
         assert new == old or old in engine.state.deck
         assert_one_set(engine)
@@ -168,13 +168,13 @@ def test_many_legal_matches_conserve_unique_cards_after_every_action(temp_projec
         assert game.act(pid, rng.choice(actions)).ok
         assert_one_set(engine)
         if engine.state.round_state.settlement_pending:
-            game.confirm_settlement("clancy")
+            game.confirm_settlement("P1")
             assert_one_set(engine)
-            game.confirm_settlement("hoffman")
+            game.confirm_settlement("P2")
             assert_one_set(engine)
 
 
 def test_rule_version_marks_new_number_card_semantics(temp_project):
     game = GameService(temp_project)
     assert game.engine.state.rule_version != "2844d23aa776b57c"
-    assert game.observation("clancy")["rules"]["number_card_rules"] == "single_shared_round_v1"
+    assert game.observation("P1")["rules"]["number_card_rules"] == "single_shared_round_v1"

@@ -49,7 +49,7 @@ class GameRuleConfig:
 
     def build_rule_version(self, trump_hash: str) -> str:
         raw = (
-            f"{self.NUMBER_RULES_VERSION}:"
+            f"{self.NUMBER_RULES_VERSION}:alternating_opener_v1:"
             f"{self.seed}:{self.randomize_first_seed}:{self.starting_hp}:{self.base_damage}:"
             f"{self.decks}:{self.target_score}:{self.bust_limit}:{self.draw_trump_per_round}:"
             f"{self.initial_trump_cards}:{self.max_trump_in_hand}:{self.shared_deck}:"

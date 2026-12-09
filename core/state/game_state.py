@@ -13,7 +13,7 @@ class RoundState:
     """Round state and flow markers."""
 
     round_index: int = 0
-    current_player_id: str = "clancy"
+    current_player_id: str = "P1"
     current_damage: int = 1
     target_score: int = 21
     settlement_ready: bool = False
@@ -25,14 +25,19 @@ class RoundState:
     last_actor_id: str | None = None
     winner_player_id: str | None = None
 
+    @property
+    def opening_player_id(self) -> str:
+        """Seats persist for the match. Only the opening move alternates."""
+        return "P1" if self.round_index % 2 else "P2"
+
 
 @dataclass(slots=True)
 class GameState:
     """Complete runtime state for one match."""
 
     config: GameRuleConfig
-    clancy: PlayerState
-    hoffman: PlayerState
+    p1: PlayerState
+    p2: PlayerState
     round_state: RoundState = field(default_factory=RoundState)
     deck: list[int] = field(default_factory=list)
     round_logs: list[dict[str, Any]] = field(default_factory=list)
@@ -41,14 +46,14 @@ class GameState:
     match_id: str = field(default_factory=lambda: uuid4().hex)
 
     def get_player(self, player_id: str) -> PlayerState:
-        if player_id == "clancy":
-            return self.clancy
-        if player_id == "hoffman":
-            return self.hoffman
+        if player_id == "P1":
+            return self.p1
+        if player_id == "P2":
+            return self.p2
         raise KeyError(player_id)
 
     def get_opponent(self, player_id: str) -> PlayerState:
-        return self.hoffman if player_id == "clancy" else self.clancy
+        return self.p2 if player_id == "P1" else self.p1
 
     def as_public_view(self, viewer_id: str) -> dict[str, Any]:
         viewer = self.get_player(viewer_id)
@@ -86,6 +91,7 @@ class GameState:
             },
             "round": {
                 "index": self.round_state.round_index,
+                "opening_player": self.round_state.opening_player_id,
                 "current_player": self.round_state.current_player_id,
                 "last_action_was_stand": self.round_state.last_action_was_stand,
                 "last_actor_id": self.round_state.last_actor_id,
@@ -117,15 +123,15 @@ class GameState:
             view["opponent"]["hidden_value"] = opponent.hidden_card.value
         if self.round_state.settlement_pending:
             view["settlement"] = {
-                "clancy": {
-                    "cards": ([self.clancy.hidden_card.value] if self.clancy.hidden_card else [])
-                    + [c.value for c in self.clancy.hand],
-                    "score": self.clancy.total_score,
+                "P1": {
+                    "cards": ([self.p1.hidden_card.value] if self.p1.hidden_card else [])
+                    + [c.value for c in self.p1.hand],
+                    "score": self.p1.total_score,
                 },
-                "hoffman": {
-                    "cards": ([self.hoffman.hidden_card.value] if self.hoffman.hidden_card else [])
-                    + [c.value for c in self.hoffman.hand],
-                    "score": self.hoffman.total_score,
+                "P2": {
+                    "cards": ([self.p2.hidden_card.value] if self.p2.hidden_card else [])
+                    + [c.value for c in self.p2.hand],
+                    "score": self.p2.total_score,
                 },
             }
         return view
