@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#191822" />
+    <title>TRUMP 21 · 王牌对战</title>
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <button id="retrySave" data-do="retrySave" hidden>进度尚未保存到服务器，请勿刷新。点击重试</button>
+    <div id="tip" hidden></div>
+    <dialog id="modal"></dialog>
+    <dialog id="opponentAction" aria-labelledby="actionTitle" aria-describedby="actionHint">
+      <button type="button" autofocus>
+        <span class="actor">P2 · 对手行动</span>
+        <span id="actionBody"></span>
+        <span id="actionHint">点击任意位置确认</span>
+      </button>
+    </dialog>
+    <script type="module" src="/client/main.ts"></script>
+  </body>
+</html>

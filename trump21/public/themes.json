@@ -1,0 +1,20 @@
+{
+  "arcana": {
+    "name": "星盘石阵",
+    "table": "#797780",
+    "shade": "#211f29",
+    "panel": "#191822",
+    "accent": "#edce92",
+    "folder": "arcana",
+    "faces": {}
+  },
+  "slate": {
+    "name": "午夜蓝",
+    "table": "#30445f",
+    "shade": "#121e32",
+    "panel": "#111c2c",
+    "accent": "#b4d6fa",
+    "folder": "arcana",
+    "faces": {}
+  }
+}
