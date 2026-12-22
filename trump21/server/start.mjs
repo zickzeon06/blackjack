@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { createReadStream, statSync } from 'node:fs'
 import { resolve, extname, sep } from 'node:path'
+import { createGate } from './gate.mjs'
 import { createReplayApi } from './replays.mjs'
 
 const root = resolve('dist')
@@ -18,9 +19,12 @@ const mime = {
   '.woff2': 'font/woff2',
 }
 const api = createReplayApi()
-const server = createServer((req, res) =>
+const gate = createGate(process.env.TRUMP21_PIN ?? '', root)
+const serve = (req, res) =>
   api.handle(req, res, () => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
+    // 门禁开启时不能让 CDN 缓存静态资源，否则未认证的请求会直接命中边缘缓存里的旧副本。
+    if (gate.enabled) res.setHeader('Cache-Control', 'private, no-store')
     const path = req.url.split('?')[0]
     const file = resolve(root, path === '/' ? 'index.html' : path.slice(1))
     if (
@@ -36,9 +40,16 @@ const server = createServer((req, res) =>
     createReadStream(file)
       .on('error', () => res.destroy())
       .pipe(res)
-  }),
-)
+  })
+const server = createServer((req, res) => {
+  if (gate.authorized(req)) return serve(req, res)
+  gate.handle(req, res).catch(() => {
+    if (res.headersSent) res.destroy()
+    else res.writeHead(400).end()
+  })
+})
 server.on('close', api.close)
-server.listen(Number(process.env.PORT ?? 4173), '127.0.0.1', () =>
-  console.log('TRUMP 21 http://127.0.0.1:' + server.address().port),
-)
+server.listen(Number(process.env.PORT ?? 4173), '127.0.0.1', () => {
+  console.log('TRUMP 21 http://127.0.0.1:' + server.address().port)
+  console.log(gate.enabled ? '[gate] 通行码门禁已启用' : '[gate] 未设置 TRUMP21_PIN，门禁未启用')
+})
