@@ -18,9 +18,14 @@ const save = (name, h, data) =>
   )
 const metal =
   '<linearGradient id="gold" x2=".25" y2="1"><stop stop-color="#fff1b6"/><stop offset=".29" stop-color="#b8803b"/><stop offset=".47" stop-color="#fee7a5"/><stop offset=".77" stop-color="#93622e"/><stop offset="1" stop-color="#edc779"/></linearGradient>'
+// 强力用银色，普通用黑色。稀有度靠金属类型、粗细和纹饰区分，不占用牌面已有的色相。
+const silver =
+  '<linearGradient id="silver" x2=".25" y2="1"><stop stop-color="#ffffff"/><stop offset=".29" stop-color="#9aa9bd"/><stop offset=".47" stop-color="#eef3f9"/><stop offset=".77" stop-color="#6b7c92"/><stop offset="1" stop-color="#c6d2e0"/></linearGradient>'
+const dark =
+  '<linearGradient id="dark" x2=".25" y2="1"><stop stop-color="#4a4756"/><stop offset=".29" stop-color="#1b1922"/><stop offset=".47" stop-color="#35323f"/><stop offset=".77" stop-color="#0e0d13"/><stop offset="1" stop-color="#24222c"/></linearGradient>'
 const fiber =
   '<filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".46 .65" numOctaves="4" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>'
-const trim = (h) =>
+const trim = (h, m = 'gold') =>
   repeat(
     4,
     (i) =>
@@ -32,7 +37,9 @@ const trim = (h) =>
       (i % 2 ? -1 : 1) +
       ' ' +
       (i > 1 ? -1 : 1) +
-      ')" fill="url(#gold)" stroke="#482c1e" stroke-width=".6"><path d="M9 68V17Q9 9 17 9H68L42 15 24 14Q14 14 14 24L15 42Z"/><path d="M19 19L40 18 27 22 19 40Z M23 29L30 22 28 28Z"/></g>',
+      ')" fill="url(#' +
+      m +
+      ')" stroke="#482c1e" stroke-width=".6"><path d="M9 68V17Q9 9 17 9H68L42 15 24 14Q14 14 14 24L15 42Z"/><path d="M19 19L40 18 27 22 19 40Z M23 29L30 22 28 28Z"/></g>',
   )
 const glint = 'M0 -16 Q2 -2 11 0 Q2 2 0 16 Q-2 2 -11 0 Q-2 -2 0 -16Z'
 const compass = repeat(
@@ -134,6 +141,12 @@ const motifs = {
   leaf: () =>
     '<path d="M-60 90Q-27 39 65 -83Q-40 -93 -61 -13Q-71 27 -47 44L33 -55 -37 58Q49 60 66 -14L74 -80Q-23 69 -60 90Z"/>',
 }
+// 稀有度只靠边框区分：普通为黑色细框，强力为银色中框，稀有为金色粗框加亮色内环和四角菱形。
+const frames = {
+  普通: { metal: 'dark', w: 6 },
+  强力: { metal: 'silver', w: 12 },
+  稀有: { metal: 'gold', w: 16, ring: true, studs: true },
+}
 for (const id of ids) {
   const [_, rarity, desc, kind, num] = cards[id]
   const hue = {
@@ -154,21 +167,25 @@ for (const id of ids) {
   }[kind]
   const color = (sat, l) => 'hsl(' + hue + ',' + sat + '%,' + l + '%)'
   const jewels = { 普通: 1, 强力: 2, 稀有: 3 }[rarity]
+  const { metal: m, w, ring, studs } = frames[rarity]
+  const line = w + 6
+  const gemY = 300 - w - 18
   save(
     id,
     300,
-    `<defs>${metal}${fiber}
+    `<defs>${metal}${silver}${dark}${fiber}
  <radialGradient id="bg"><stop stop-color="${color(76, 49)}"/><stop offset=".65" stop-color="${color(66, 23)}"/><stop offset="1" stop-color="#0a0919"/></radialGradient>
  <linearGradient id="light" x2=".3" y2="1"><stop stop-color="#fff"/><stop offset=".5" stop-color="${color(96, 86)}"/><stop offset="1" stop-color="${color(80, 59)}"/></linearGradient>
  </defs>
- <rect width="300" height="300" rx="25" fill="url(#gold)"/><rect x="6" y="6" width="288" height="288" rx="19" fill="url(#bg)" stroke="#231524" stroke-width="6"/>
- <rect x="12" y="12" width="276" height="276" rx="15" fill="none" stroke="url(#gold)" stroke-width="2"/>
+ <rect width="300" height="300" rx="25" fill="url(#${m})"/><rect x="${w}" y="${w}" width="${300 - 2 * w}" height="${300 - 2 * w}" rx="${25 - w}" fill="url(#bg)" stroke="#231524" stroke-width="6"/>
+ <rect x="${line}" y="${line}" width="${300 - 2 * line}" height="${300 - 2 * line}" rx="${Math.max(2, 25 - line)}" fill="none" stroke="${ring ? '#fff6d6' : 'url(#' + m + ')'}" stroke-width="${ring ? 3 : 2}"/>
  <g transform="translate(150 150)" stroke="${color(90, 78)}" fill="none">
  ${repeat(60, (i) => '<path transform="rotate(' + i * 6 + ')" d="M0 -' + (28 + ((i * 17) % 48)) + 'V-' + (99 + ((i * 7) % 33)) + '" opacity=".28"/>')}
  <circle r="107" stroke-dasharray="1 7" stroke-width="4" opacity=".6"/><circle r="117" opacity=".48"/>
  ${repeat(19, (i) => '<path transform="rotate(' + i * 137 + ') translate(0 -' + (63 + ((i * 71) % 64)) + ') scale(' + (0.15 + (i % 4) * 0.08) + ')" d="' + glint + '" fill="white"/>')}
  <g fill="url(#light)" stroke="${color(58, 14)}" stroke-width="3.5" stroke-linejoin="round">${motifs[kind](id, Number(num))}</g></g>
- <rect x="5" y="5" width="290" height="290" rx="18" opacity=".1" filter="url(#paper)"/>${trim(300)}
- ${repeat(jewels, (i) => '<path transform="translate(' + (150 + (i - (jewels - 1) / 2) * 27) + ' 275)" fill="url(#gold)" stroke="#53311a" d="M0 -12 10 0 0 12 -10 0Z"/>')}`,
+ <rect x="5" y="5" width="290" height="290" rx="18" opacity=".1" filter="url(#paper)"/>${trim(300, m)}
+ ${studs ? repeat(4, (i) => '<path transform="translate(' + (i % 2 ? 287 : 13) + ' ' + (i > 1 ? 287 : 13) + ')" fill="#fff6d6" stroke="#53311a" stroke-width=".6" d="M0 -6 6 0 0 6 -6 0Z"/>') : ''}
+ ${repeat(jewels, (i) => '<path transform="translate(' + (150 + (i - (jewels - 1) / 2) * 30) + ' ' + gemY + ')" fill="url(#gold)" stroke="#53311a" d="M0 -14 12 0 0 14 -12 0Z"/>')}`,
   )
 }
