@@ -1,7 +1,7 @@
 import './style.css'
 import { version } from '../package.json'
 import { cards, ids, cap, stays, protection, sum, type Card } from '../shared/cards.ts'
-import { Game, total, type Step, type Seat, type Move } from '../shared/game.ts'
+import { Game, total, seats, other, type Step, type Seat, type Move } from '../shared/game.ts'
 import { Table, face, type Theme } from './table.ts'
 import { icon, type Icon } from './icons.ts'
 import { read, save, snapshot, restore, type Record21, type Pending } from './storage.ts'
@@ -28,6 +28,11 @@ let game: Game | null = null,
 let saved: Record21 | null = null
 let latest: Record21 | null = null
 let pending: Pending | undefined
+// 结算演出：翻牌后分阶段揭晓胜负与扣血。show 覆盖侧栏显示，fresh 记录结算前的血量。
+type Stage = 'suspense' | 'scores' | 'verdict' | 'damage'
+let show: { stage: Stage; hp: Record<Seat, number>; winner: Seat | null } | undefined
+let fresh: Record<Seat, number> | undefined
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const button = (id: string, title: string, symbol?: Icon, cls = '', disabled = false) =>
   `<button data-do="${id}" class="${cls}" ${disabled ? 'disabled' : ''}>${symbol ? icon(symbol) : ''}${title}</button>`
 const closeButton =
@@ -57,6 +62,8 @@ function applyTheme() {
 function stop() {
   token++
   pending = undefined
+  show = undefined
+  fresh = undefined
   opponentAction.close()
   worker?.terminate()
   worker = undefined
@@ -82,7 +89,7 @@ function board() {
  <div class="layout"><aside class="left"><section id="P2"></section><section id="P1"></section><section id="odds"></section></aside>
  <section class="board stone"><div id="round"></div>
  <div class="field"><div id="stage" role="img"></div><span id="privateCard" hidden>暗牌</span>
- <div id="middle"><div class="lane" id="laneP2"></div><div class="divider"></div><div class="lane" id="laneP1"></div></div><div id="flash"></div></div>
+ <div id="middle"><div class="lane" id="laneP2"></div><div class="divider"></div><div class="lane" id="laneP1"></div></div><div id="flash"></div><div id="verdict" hidden aria-live="polite"></div></div>
  <div id="actions"></div></section>
  <aside class="right"><h3>${icon('cards')}我的王牌 <span id="count"></span></h3><div id="hand"></div><small>左键出牌　·　右键查看详情</small></aside></div></main>`
 }
@@ -96,18 +103,30 @@ function details(c: Card) {
 function player(g: Game, s: Seat, hint = '') {
   const p = g[s],
     mine = s === 'P1',
-    hidden = !mine && !g.result
+    st = show,
+    // 悬念阶段对手点数保持未揭晓、血量停在结算前的数值；判定后胜方发光、败方变暗。
+    hidden = st ? st.stage === 'suspense' && !mine : !mine && !g.result,
+    hp = st ? st.hp[s] : p.hp,
+    role =
+      st && st.winner && (st.stage === 'verdict' || st.stage === 'damage')
+        ? st.winner === s
+          ? ' win'
+          : ' lose'
+        : ''
   const score = hidden ? sum(p.open) + '+?' + (hint ? '<em>' + hint + '</em>' : '') : String(total(p))
   const turn = !pending && !g.result && g.turn === s
   const status =
     (g.stood === s || pending === 'finalStand') && !g.result ? '已停牌' : turn ? '行动中' : ''
   const shield = protection(p.active)
-  $(s).className = 'player' + (turn ? ' acting' : '')
+  // 本局若落败会被扣掉的血量：双方都提示，不预判胜负。结算后由演出接手。
+  const peril = g.result ? 0 : Math.min(hp, Math.max(0, g.damage - shield))
+  $(s).className = 'player' + (turn ? ' acting' : '') + role
   $(s).innerHTML =
     `<div class="identity"><strong>${s}</strong><b>${mine ? '你' : 'BRT'}</b><span class="status">${status}</span></div>
-   <div class="vitals"><span class="life">♥ <b>${p.hp}</b> / 10</span><span>护盾 ${shield}</span></div>
-   <div class="meter" aria-hidden="true"><i style="width:${p.hp * 10}%"></i></div>
+   <div class="vitals"><span class="life">♥ <b>${hp}</b> / 10</span><span>护盾 ${shield}</span></div>
+   <div class="meter" aria-hidden="true"><i style="width:${hp * 10}%"></i>${peril ? `<b style="left:${(hp - peril) * 10}%;width:${peril * 10}%"></b>` : ''}</div>
    <div class="scoreline"><span>王牌 ${p.hand.length}</span></div>`
+  $('lane' + s).className = 'lane' + role
   $('lane' + s).innerHTML =
     `<span class="score ${!hidden && total(p) > g.target ? 'bust' : ''}">${score}<small>/${g.target}</small></span><div class="effects">` +
     p.active
@@ -134,7 +153,7 @@ function render(ms = 0, played?: Card) {
   const { values, label } = g.estimate.predict(g.view('P1'))
   const instant = played && !stays(played) ? played : undefined
   $('middle').hidden = !!instant
-  player(g, 'P2', prefs.odds ? topHint(values) : '')
+  player(g, 'P2', prefs.odds && !show ? topHint(values) : '')
   player(g, 'P1')
   const high = Math.max(...values)
   const unequal = values.some((v) => v > 0 && v < high - 0.00001)
@@ -167,7 +186,7 @@ function render(ms = 0, played?: Card) {
       button('hit', '抽牌', 'plus', 'primary', !enabled || !g.canHit) +
       button('stand', '停牌', undefined, 'outline', !enabled) +
       '<small aria-live="polite">' +
-      (g.result
+      (show ? '揭晓中' : g.result
         ? '揭牌中'
         : pending || g.turn === 'P2'
           ? 'BRT 行动中'
@@ -199,7 +218,12 @@ function confirmOpponentAction(event: Event) {
   const reveal = pending === 'finalStand'
   pending = undefined
   opponentAction.close()
-  if (reveal) game.step('stand')
+  if (reveal) {
+    const g = game!,
+      before = { P1: g.P1.hp, P2: g.P2.hp }
+    g.step('stand')
+    fresh = g.result ? before : undefined
+  }
   persist()
   if (reveal) void animate(820)
   else void advance(++token)
@@ -303,6 +327,11 @@ function land(seat: Seat, ms: number) {
 async function animate(base: number, played?: Card, seat?: Seat) {
   const run = ++token
   busy = true
+  // 刚结算的一局：翻牌期间先按悬念阶段显示，揭牌后再走演出。
+  if (fresh && game!.result) {
+    if (calm) fresh = undefined
+    else show = { stage: 'suspense', hp: fresh, winner: game!.result.winner }
+  }
   const ms = duration(base)
   render(ms, played)
   const flash = $('flash')
@@ -325,6 +354,10 @@ async function animate(base: number, played?: Card, seat?: Seat) {
   flash.replaceChildren()
   while (modal.open && run === token) await wait(100)
   if (run !== token) return
+  if (show && game!.result) {
+    if (!(await showdown(run))) return
+    fresh = undefined
+  }
   await advance(run)
 }
 async function advance(run: number) {
@@ -355,6 +388,89 @@ async function advance(run: number) {
     worker.postMessage(g.view('P2'))
   }
 }
+// 结算演出：悬念停顿 → 亮点数 → 判定横幅与胜方喝彩 → 败方扣血。点击牌桌空白处可跳过。
+async function showdown(run: number) {
+  const g = game!,
+    r = g.result!,
+    banner = document.getElementById('verdict')
+  let skip = false
+  const onSkip = (e: Event) => {
+    if ((e.target as Element).closest('button, dialog, a, select, input')) return
+    skip = true
+  }
+  document.addEventListener('pointerdown', onSkip)
+  document.addEventListener('keydown', onSkip)
+  const hold = async (ms: number) => {
+    let left = ms
+    while (run === token && !skip && left > 0) {
+      if (modal.open) {
+        await wait(100)
+        continue
+      }
+      const t = performance.now()
+      await wait(Math.min(30, left))
+      left -= performance.now() - t
+    }
+    return run === token
+  }
+  const stage = async (s: Stage, ms: number, after?: () => void) => {
+    show!.stage = s
+    render()
+    after?.()
+    return hold(duration(ms))
+  }
+  let ok = await stage('suspense', 350)
+  if (ok)
+    ok = await stage('scores', 450, () => {
+      for (const s of seats) $('lane' + s).querySelector('.score')?.classList.add('pop')
+    })
+  if (ok)
+    ok = await stage('verdict', 500, () => {
+      if (!banner) return
+      const title = r.winner
+        ? (r.winner === 'P1' ? '你' : 'BRT') + (r.over ? '赢得整场' : '赢下本局')
+        : '平局'
+      banner.className = r.winner === 'P1' ? 'win' : r.winner ? 'lose' : ''
+      banner.innerHTML =
+        `<div><h2>${title}</h2><p>P1 ${total(g.P1)} : ${total(g.P2)} P2　·　目标 ${g.target}</p></div>`
+      banner.hidden = false
+    })
+  if (ok && r.winner && !skip) {
+    show!.stage = 'damage'
+    const loser = other(r.winner),
+      from = show!.hp[loser],
+      to = g[loser].hp,
+      panel = $(loser),
+      meter = panel.querySelector<HTMLElement>('.meter i')!,
+      num = panel.querySelector<HTMLElement>('.life b')!,
+      absorbed = Math.max(0, g.damage - r.loss),
+      // 扣血数字飘在败方牌面上方，比侧栏提示更醒目。
+      hit = document.createElement('div')
+    hit.className = 'hit ' + (loser === 'P2' ? 'top' : 'bottom')
+    hit.style.animationDuration = duration(950) + 'ms'
+    hit.innerHTML =
+      '<strong>' +
+      (r.loss ? '-' + r.loss : '0') +
+      '</strong>' +
+      (absorbed ? '<small>护盾抵消 ' + absorbed + '</small>' : '')
+    $('flash').parentElement!.append(hit)
+    meter.style.width = to * 10 + '%'
+    const step = duration(700) / Math.max(1, from - to)
+    for (let v = from; v > to && ok && !skip; v--) {
+      num.textContent = String(v - 1)
+      ok = await hold(step)
+    }
+    show!.hp[loser] = to
+    num.textContent = String(to)
+    if (ok) ok = await hold(duration(250))
+    hit.remove()
+  }
+  if (banner) banner.hidden = true
+  document.removeEventListener('pointerdown', onSkip)
+  document.removeEventListener('keydown', onSkip)
+  if (run === token) show = undefined
+  return ok
+}
 function act(step: Step) {
   const g = game!,
     seat = g.turn,
@@ -367,7 +483,9 @@ function act(step: Step) {
     render()
     return
   }
+  const before = { P1: g.P1.hp, P2: g.P2.hp }
   g.step(step)
+  fresh = g.result ? before : undefined
   if (seat === 'P2' && step !== 'next') pending = 'action'
   persist()
   animate(

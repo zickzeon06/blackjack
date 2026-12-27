@@ -965,3 +965,175 @@ h1 em,
 .oddsGrid b {
   font-family: 'Times New Roman', serif;
 }
+
+/* 结算演出 */
+.player {
+  position: relative;
+}
+.meter {
+  position: relative;
+}
+.meter i {
+  transition: width 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* 潜在伤害：本局若落败会被扣掉的那一段 */
+.meter b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #fff3c4;
+  animation: peril 0.8s ease-in-out infinite alternate;
+}
+#verdict {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+#verdict[hidden] {
+  display: none;
+}
+#verdict div {
+  padding: 16px 38px 18px;
+  border: 1px solid #b09260;
+  border-radius: 14px;
+  background: #161322f2;
+  box-shadow: 0 18px 60px #000a;
+  text-align: center;
+  animation: verdictIn 0.32s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+#verdict h2 {
+  font:
+    600 34px/1.2 'Times New Roman',
+    serif;
+  letter-spacing: 0.06em;
+  color: #fff1ce;
+}
+#verdict p {
+  margin: 6px 0 0;
+  font-size: 17px;
+  color: #dfdceb;
+}
+#verdict.win div {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 42px #edce9255,
+    0 18px 60px #000a;
+}
+#verdict.win h2 {
+  color: var(--accent);
+}
+.player.win .identity > strong {
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 3px #221d2d,
+    0 0 22px #edce92aa;
+}
+.player.win .life {
+  color: #ffd9a0;
+}
+.player.lose {
+  opacity: 0.55;
+  transition: opacity 0.4s;
+}
+.lane.win .score {
+  text-shadow:
+    0 0 18px #edce9299,
+    0 2px 3px #080610;
+}
+.lane.lose .score {
+  opacity: 0.5;
+}
+.score.pop {
+  animation: pop 0.45s ease-out both;
+}
+.hit {
+  position: absolute;
+  left: 50%;
+  z-index: 5;
+  text-align: center;
+  pointer-events: none;
+  animation: hitUp 0.95s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.hit.top {
+  top: 12%;
+}
+.hit.bottom {
+  top: 72%;
+}
+.hit strong {
+  display: block;
+  font:
+    700 clamp(80px, 13vh, 150px) / 1 'Times New Roman',
+    serif;
+  color: #ff5c5c;
+  letter-spacing: -0.02em;
+  text-shadow:
+    0 0 26px #ff5c5c99,
+    0 6px 18px #000c,
+    0 0 2px #000;
+}
+.hit small {
+  display: block;
+  margin-top: 6px;
+  font-size: 18px;
+  color: #ffd9a0;
+  text-shadow: 0 2px 6px #000;
+}
+@keyframes verdictIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.9);
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(1.35);
+    filter: brightness(1.6);
+  }
+}
+@keyframes hitUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 18px) scale(0.6);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.14);
+  }
+  45% {
+    transform: translate(-50%, -6px) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -30px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -52px) scale(1);
+  }
+}
+@keyframes peril {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #verdict div,
+  .score.pop,
+  .hit {
+    animation: none;
+  }
+  .meter i {
+    transition: none;
+  }
+  .meter b {
+    animation: none;
+    opacity: 0.85;
+  }
+}
