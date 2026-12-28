@@ -22,7 +22,7 @@ test('alternating openers, retained cards, no action during settlement', () => {
     assert.throws(() => g.step(0))
     g.step('next')
   }
-  assert.deepEqual(g.P1.hand.slice(0, 4), hand)
+  assert.deepEqual(g.P1.hand.slice(0, hand.length), hand)
 })
 test('trump breaks consecutive stands and preserves the actor', () => {
   const g = new Game(0)
@@ -88,7 +88,7 @@ test('all four bonuses stack for both players, destruction leaves the other side
   g.step('stand')
   g.step('stand')
   g.step('next')
-  assert.equal(g.damage, 1)
+  assert.equal(g.damage, 2)
 })
 test('either loser takes shared damage reduced only by their own shield', () => {
   for (const loser of seats) {
@@ -100,38 +100,20 @@ test('either loser takes shared damage reduced only by their own shield', () => 
     g[loser === 'P1' ? 'P2' : 'P1'].open = [10]
     g.step('stand')
     g.step('stand')
-    assert.equal(g[loser].hp, loser === 'P1' ? 7 : 8)
+    assert.equal(g[loser].hp, loser === 'P1' ? 17 : 18)
   }
 })
-test('v1 replay keeps settled damage while a resumed unfinished round uses live bonuses', () => {
-  let g
-  for (let i = 0; i < 10000; i++) {
-    g = new Game(i)
-    if (g.P1.hand.includes('two_up') && g.P2.hand.includes('destroy')) break
-  }
-  const steps = [g.P1.hand.indexOf('two_up'), 'stand', g.P2.hand.indexOf('destroy')]
-  const old = { seed: g.seed, version: 1, steps }
-  assert.equal(restore(old).damage, 1)
-  steps.push('stand', 'stand')
-  assert.equal(restore(old).damage, 3)
-  steps.push('next')
-  assert.equal(restore(snapshot(restore(old)), 3).damage, 3)
-  assert.equal(restore(old).damage, 1)
-})
-test('BRT uses destruction to remove a +5 threat only when its bonus can be removed', () => {
-  for (const legacy of [false, true]) {
-    const g = new Game(1)
-    g.legacyRounds = Number(legacy)
-    g.P1.hand = ['perfect_draw_plus']
-    g.P2.hand = ['destroy']
-    g.step(0)
-    g.step('stand')
-    assert.equal(g.damage, 6)
-    const move = choose(g.view('P2'))
-    assert.equal(move, legacy ? 'hit' : 0)
-    g.step(move)
-    assert.equal(g.damage, legacy ? 6 : 1)
-  }
+test('BRT uses destruction to remove a +5 threat', () => {
+  const g = new Game(1)
+  g.P1.hand = ['perfect_draw_plus']
+  g.P2.hand = ['destroy']
+  g.step(0)
+  g.step('stand')
+  assert.equal(g.damage, 6)
+  const move = choose(g.view('P2'))
+  assert.equal(move, 0)
+  g.step(move)
+  assert.equal(g.damage, 1)
 })
 test('BRT accounts for the downside of helping a stopped opponent at high damage', () => {
   const v = new Game(0).view('P2')

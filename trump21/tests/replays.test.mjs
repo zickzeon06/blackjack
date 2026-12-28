@@ -91,8 +91,9 @@ test('old bodies migrate into separate tables without renumbering, with global c
 test('10001 mixed matches retain the most recent 10000, paginated newest first', (t) => {
   const db = openArchive(':memory:')
   t.after(() => db.close())
-  const won = complete(41),
-    lost = complete(77)
+  // 全停牌对局里，种子 0 由 P2 获胜、种子 1 由 P1 获胜，用来覆盖两种归档分类。
+  const won = complete(0),
+    lost = complete(1)
   for (let date = 1; date <= 10001; date++) db.put('one', { ...(date % 4 === 0 ? lost : won), date })
   const first = db.page('one', 1)
   assert.equal(first.total, 10000)

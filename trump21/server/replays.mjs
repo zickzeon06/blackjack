@@ -14,9 +14,7 @@ function validate(r) {
   if (
     !r ||
     typeof r !== 'object' ||
-    Object.keys(r).some(
-      (k) => !['seed', 'version', 'steps', 'date', 'pending', 'legacyRounds'].includes(k),
-    ) ||
+    Object.keys(r).some((k) => !['seed', 'steps', 'date', 'pending'].includes(k)) ||
     !Number.isSafeInteger(r.seed) ||
     r.seed < 0 ||
     r.seed > 0xffffffff ||
@@ -25,10 +23,6 @@ function validate(r) {
     r.date > 8640000000000000 ||
     !Array.isArray(r.steps) ||
     r.steps.length > 4096 ||
-    (r.legacyRounds !== undefined &&
-      (!Number.isSafeInteger(r.legacyRounds) ||
-        r.legacyRounds < 0 ||
-        r.legacyRounds > r.steps.length + 1)) ||
     ![undefined, 'action', 'finalStand'].includes(r.pending)
   )
     invalid()

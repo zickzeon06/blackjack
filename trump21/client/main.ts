@@ -1,6 +1,6 @@
 import './style.css'
 import { version } from '../package.json'
-import { cards, ids, cap, stays, protection, sum, type Card } from '../shared/cards.ts'
+import { cards, ids, cap, stays, protection, sum, maxHp, type Card } from '../shared/cards.ts'
 import { Game, total, seats, other, type Step, type Seat, type Move } from '../shared/game.ts'
 import { Table, face, type Theme } from './table.ts'
 import { icon, type Icon } from './icons.ts'
@@ -123,8 +123,8 @@ function player(g: Game, s: Seat, hint = '') {
   $(s).className = 'player' + (turn ? ' acting' : '') + role
   $(s).innerHTML =
     `<div class="identity"><strong>${s}</strong><b>${mine ? '你' : 'BRT'}</b><span class="status">${status}</span></div>
-   <div class="vitals"><span class="life">♥ <b>${hp}</b> / 10</span><span>护盾 ${shield}</span></div>
-   <div class="meter" aria-hidden="true"><i style="width:${hp * 10}%"></i>${peril ? `<b style="left:${(hp - peril) * 10}%;width:${peril * 10}%"></b>` : ''}</div>
+   <div class="vitals"><span class="life">♥ <b>${hp}</b> / ${maxHp}</span><span>护盾 ${shield}</span></div>
+   <div class="meter" aria-hidden="true"><i style="width:${(hp / maxHp) * 100}%"></i>${peril ? `<b style="left:${((hp - peril) / maxHp) * 100}%;width:${(peril / maxHp) * 100}%"></b>` : ''}</div>
    <div class="scoreline"><span>王牌 ${p.hand.length}</span></div>`
   $('lane' + s).className = 'lane' + role
   $('lane' + s).innerHTML =
@@ -454,7 +454,7 @@ async function showdown(run: number) {
       '</strong>' +
       (absorbed ? '<small>护盾抵消 ' + absorbed + '</small>' : '')
     $('flash').parentElement!.append(hit)
-    meter.style.width = to * 10 + '%'
+    meter.style.width = (to / maxHp) * 100 + '%'
     const step = duration(700) / Math.max(1, from - to)
     for (let v = from; v > to && ok && !skip; v--) {
       num.textContent = String(v - 1)
@@ -631,10 +631,10 @@ function download(r: Record21) {
 function rules() {
   dialog(
     '玩法说明',
-    `<h4>赢下整场</h4><p>双方各有 10 点生命。你是 P1，第一小局先手，之后逐局交替。让对方生命降至 0 即获胜。</p>
+    `<h4>赢下整场</h4><p>双方各有 ${maxHp} 点生命。你是 P1，第一小局先手，之后逐局交替。让对方生命降至 0 即获胜。</p>
  <h4>接近目标</h4><p>双方共享 1 至 11 各一张数字牌，各有一张暗牌和一张明牌。默认目标为 21。未爆牌者优先，同样爆牌或都未爆牌时，更接近目标者胜。同点平局。</p>
  <h4>轮到你时</h4><p>可连续打出王牌，再抽牌或停牌。爆牌仍可行动。明牌合计超过目标或牌堆为空时不能抽牌。双方连续停牌即揭牌，出王牌或抽牌会打断连续停牌。</p>
- <h4>留牌与伤害</h4><p>首局发 4 张王牌，以后每局补 2 张。未用的手牌跨局保留，上限 25 张。伤害从 1 开始，双方留场的加伤牌叠加，被破坏后相应加成立即消失。护盾只保护自己。</p>
+ <h4>留牌与伤害</h4><p>开局发 4 张王牌，之后每局再补当前小局数张（首局合计 5 张，第 2 局再补 2 张，依此类推）。未用的手牌跨局保留，上限 ${cap} 张。每小局基础伤害等于小局数，双方留场的加伤牌再叠加，被破坏后相应加成立即消失。护盾只保护自己。</p>
  <p>对手每次行动后会弹出提示，点击框内或框外任意位置即可确认。对手点数旁的括号显示唯一最可能的暗牌及其概率，并列时省略。</p>
  <p>悬停预览，左键出牌，右键查看详情。暗牌预测先排除已知数字，再参考完美抽牌结果，以及对手每次抽牌和停牌时的爆牌风险。开局缺乏线索时等概率，之后的估计可能有误。可在设置中关闭。</p>`,
   )

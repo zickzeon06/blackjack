@@ -12,9 +12,12 @@ import {
   protection,
   rank,
   best,
+  maxHp,
 } from './cards.ts'
 import { type View, type Move, total, worlds } from './game.ts'
-// Coefficients and tie ordering match prototype v0.2. Plans commit only their first action.
+// 权重按「满血 10 点」标定。生命上限提高后，血量相关的量按 maxHp / 10 折算，保持原有比例。
+const unit = maxHp / 10
+// 系数与并列顺序沿用原型 v0.2 的调参结果。计划只提交第一步动作。
 const cost: Partial<Record<Card, number>> = {
   exchange: 1.35,
   return: 1.1,
@@ -109,7 +112,10 @@ export function choose(v: View): Move {
     return 'stand'
   const doomed = last && v.damage - guard >= me.hp && options.every((o) => diff(o.score) < 0)
   const replies = Math.min(0.82, op.count * 0.14)
-  const danger = Math.min(0.62, 0.65 * (0.055 + 0.54 * replies) * (1 + 0.035 * (me.hp - op.hp)))
+  const danger = Math.min(
+    0.62,
+    0.65 * (0.055 + 0.54 * replies) * (1 + (0.035 * (me.hp - op.hp)) / unit),
+  )
   let move: Move = 'stand',
     high = -Infinity
   for (const [action, plan] of plans(v)) {
@@ -120,13 +126,13 @@ export function choose(v: View): Move {
     const removed = op.active.slice(kept.length)
     const start = removed.some((x) => targets[x]) ? 21 : v.target
     const target = plan.reduce((t, x) => targets[x] ?? t, start)
-    const harm = v.damage + bonus(plan) - (v.legacyDamage ? 0 : bonus(removed))
+    const harm = v.damage + bonus(plan) - bonus(removed)
     const take = Math.max(0, harm - guard - sum(plan.map((x) => shield[x] ?? 0))),
       deal = Math.max(0, harm - protection(kept))
-    const win = Math.min(deal, op.hp) + (deal >= op.hp ? 3 : 0),
-      loss = Math.min(take, me.hp) + (take >= me.hp ? 4 : 0)
+    const win = Math.min(deal, op.hp) / unit + (deal >= op.hp ? 3 : 0),
+      loss = Math.min(take, me.hp) / unit + (take >= me.hp ? 4 : 0)
     let value = 0
-    let certainTarget = plan.length === 2 && !v.legacyDamage && last && me.hp <= 2
+    let certainTarget = plan.length === 2 && last && me.hp <= 2 * unit
     for (const { score, deck, weight } of options) {
       const outcomes =
         action === 'hit' ? deck.map((n) => [mine + n, score]) : [project(v, plan, score, deck, start)]
@@ -142,7 +148,7 @@ export function choose(v: View): Move {
           if (x < target - 5 && action === 'hit') z += 0.25
           // A stand would close the round. Account for turning a safe result
           // into a loss by giving a stopped opponent their best draw.
-          if (!v.legacyDamage && last && c === 'love_your_enemy' && diff(score) >= 0 && d < 0)
+          if (last && c === 'love_your_enemy' && diff(score) >= 0 && d < 0)
             z -= loss * 0.35
         }
         value += (weight * z) / outcomes.length

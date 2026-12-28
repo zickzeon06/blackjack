@@ -36,6 +36,7 @@ export type Card = keyof typeof cards
 export const ids = Object.keys(cards) as Card[]
 export const numbers = Array.from({ length: 11 }, (_, i) => i + 1)
 export const cap = 25
+export const maxHp = 20
 export const damage: Partial<Record<Card, number>> = {
   one_up: 1,
   two_up: 2,

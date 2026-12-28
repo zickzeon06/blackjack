@@ -4,7 +4,6 @@ import {
   cards,
   numbers,
   cap,
-  damage,
   bonus,
   draws,
   discard,
@@ -12,6 +11,7 @@ import {
   perfect,
   specified,
   stays,
+  maxHp,
   sum,
   protection,
   rank,
@@ -31,7 +31,7 @@ export type Player = {
   active: Card[]
   progress: number
 }
-const player = (): Player => ({ hp: 10, hidden: 0, open: [], hand: [], active: [], progress: 0 })
+const player = (): Player => ({ hp: maxHp, hidden: 0, open: [], hand: [], active: [], progress: 0 })
 export const total = (p: Player) => p.hidden + sum(p.open)
 export type Result = { winner: Seat | null; loss: number; over: boolean }
 export type Shuffle = <T>(values: T[]) => void
@@ -76,13 +76,9 @@ export class Game {
   get target() {
     return [...this.P1.active, ...this.P2.active].map((c) => targets[c]).find(Boolean) ?? 21
   }
-  // Only completed rounds from v1 saves use the old cumulative damage rule.
-  legacyRounds = 0
-  private cumulative = 1
+  // 基础伤害随小局数增长，再加上双方留场的加伤牌。
   get damage() {
-    return this.round <= this.legacyRounds
-      ? this.cumulative
-      : 1 + bonus(this.P1.active) + bonus(this.P2.active)
+    return this.round + bonus(this.P1.active) + bonus(this.P2.active)
   }
   get canHit() {
     return !this.result && this.deck.length > 0 && sum(this[this.turn].open) <= this.target
@@ -103,7 +99,6 @@ export class Game {
     this.turn = this.opener
     this.stood = null
     this.result = null
-    this.cumulative = 1
     this.deck = [...numbers]
     this.shuffle(this.deck)
     this.seen.clear()
@@ -116,7 +111,8 @@ export class Game {
       this.seen.add(p.open[0])
       p.active = []
       p.progress = 0
-      this.draw(p, this.round === 1 ? 4 : 2)
+      // 开局 4 张，之后每小局再补当前小局数张（首局合计 5 张）。
+      this.draw(p, (this.round === 1 ? 4 : 0) + this.round)
     }
     this.log.push({ round: this.round, text: '第 ' + this.round + ' 小局 · ' + this.opener + ' 先手' })
   }
@@ -130,7 +126,6 @@ export class Game {
   }
   private play(p: Player, q: Player, index: number) {
     const id = p.hand.splice(index, 1)[0]
-    if (this.round <= this.legacyRounds) this.cumulative += damage[id] ?? 0
     let effect = ''
     const n = specified(id)
     if (n) {
@@ -241,7 +236,6 @@ export class Game {
       last: this.stood === other(seat),
       target: this.target,
       damage: this.damage,
-      legacyDamage: this.round <= this.legacyRounds,
       hit: this.canHit && this.turn === seat,
     }
   }
