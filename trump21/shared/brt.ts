@@ -12,6 +12,7 @@ import {
   protection,
   rank,
   best,
+  pack,
   maxHp,
 } from './cards.ts'
 import { type View, type Move, total, worlds } from './game.ts'
@@ -29,10 +30,10 @@ const cost: Partial<Record<Card, number>> = {
   shield: 0.65,
   shield_plus: 0.9,
   trump_switch: 0.4,
-  harvest: 0.8,
+  swap_hidden: 0.7,
 }
 const reserve = (c: Card) => cost[c] ?? (specified(c) ? 0.45 : 0.85)
-const single = (c: Card) => !!discard[c] || ['harvest', 'destroy', 'destroy_plus'].includes(c)
+const single = (c: Card) => !!discard[c] || ['destroy', 'destroy_plus', 'swap_hidden'].includes(c)
 function* plans(v: View): Generator<[Move, Card[]]> {
   yield ['stand', []]
   if (v.hit) yield ['hit', []]
@@ -45,19 +46,15 @@ function* plans(v: View): Generator<[Move, Card[]]> {
   }
 }
 function resources(v: View, i: number, plan: Card[]) {
-  const hand = v.me.hand,
-    harvest = v.me.active.includes('harvest')
+  const hand = v.me.hand
   const dropped = discard[plan[0]] ? hand.filter((_, j) => i !== j).slice(-discard[plan[0]]!) : []
   let value = sum(plan.map(reserve)) + sum(dropped.map(reserve)),
-    size = hand.length - dropped.length,
-    progress = v.me.progress
+    size = hand.length - dropped.length
   for (const c of plan) {
-    progress++
-    const n = Math.min(cap - size + 1, (draws[c] ?? 0) + Number(harvest && progress % 2 === 0))
+    const n = Math.min(cap - size + 1, draws[c] ?? 0)
     size += n - 1
     value -= 0.88 * n
   }
-  if (plan[0] === 'harvest' && !harvest) value -= Math.min(2, 0.36 * (hand.length - 1))
   return value
 }
 function project(v: View, plan: Card[], rival: number, remaining: number[], target: number) {
@@ -72,6 +69,11 @@ function project(v: View, plan: Card[], rival: number, remaining: number[], targ
       deck.splice(deck.indexOf(n), 1)
       a.push(n)
       mine += n
+    } else if (n && a.includes(n)) {
+      // 数字在自己的明牌里：洗回牌堆
+      a.splice(a.indexOf(n), 1)
+      deck.push(n)
+      mine -= n
     } else if (c === 'return' && a.length) {
       const x = a.pop()!
       deck.push(x)
@@ -98,20 +100,72 @@ function project(v: View, plan: Card[], rival: number, remaining: number[], targ
         a.push(x)
         mine += x
       }
+    } else if (c === 'swap_hidden') {
+      // 新暗牌未知：按「剩余牌堆 + 旧暗牌」的期望值估算
+      mine += (sum(deck) + v.me.hidden) / (deck.length + 1) - v.me.hidden
     }
   }
   return [mine, rival]
+}
+// 针对我方的牌：能改我的明牌、改目标或拆我的留场牌。
+const swing = new Set<Card>([
+  'remove',
+  'exchange',
+  'two_up_plus',
+  'go_for_17',
+  'go_for_24',
+  'go_for_27',
+  'destroy',
+  'destroy_plus',
+])
+// 对手手里至少有一张针对我方的牌的概率（超几何），与「没有牌公开离场」时相比。
+// 弃掉、被破坏和被目标牌顶掉的牌双方都看得见，它们不会再出现在对手手里。
+function availability(v: View) {
+  const k = v.op.count
+  if (!k) return 0
+  const pool = new Map<Card, number>()
+  for (const c of pack()) pool.set(c, (pool.get(c) ?? 0) + 1)
+  for (const c of [...v.me.hand, ...v.me.active, ...v.op.active]) pool.set(c, (pool.get(c) ?? 0) - 1)
+  const odds = (gone: Card[]) => {
+    const left = new Map(pool)
+    for (const c of gone) left.set(c, (left.get(c) ?? 0) - 1)
+    let total = 0,
+      threat = 0
+    for (const [c, n] of left) {
+      if (n <= 0) continue
+      total += n
+      if (swing.has(c)) threat += n
+    }
+    if (total < k || total - threat < k) return 1
+    let none = 1
+    for (let i = 0; i < k; i++) none *= (total - threat - i) / (total - i)
+    return 1 - none
+  }
+  const base = odds([])
+  if (base <= 0) return 1
+  return Math.min(1, odds([...(v.spent ?? []), ...(v.op.spent ?? [])]) / base)
 }
 export function choose(v: View): Move {
   const { me, op, last } = v,
     options = worlds(v),
     guard = protection(me.active),
     mine = total(me)
+  // 用本方维护的暗牌估计代替 worlds() 的粗略权重：对手每次抽牌、停牌和完美抽牌都会更新后验。
+  const belief = v.belief
+  if (belief) {
+    let norm = 0
+    for (const o of options) {
+      o.weight = belief[o.hidden - 1] ?? 0
+      norm += o.weight
+    }
+    if (norm > 0) for (const o of options) o.weight /= norm
+  }
   const diff = (s: number) => rank(mine, v.target) - rank(s, v.target)
   if (last && v.damage - protection(op.active) >= op.hp && options.every((o) => diff(o.score) > 0))
     return 'stand'
   const doomed = last && v.damage - guard >= me.hp && options.every((o) => diff(o.score) < 0)
-  const replies = Math.min(0.82, op.count * 0.14)
+  // 对手的回复潜力：手牌数为主；再按已公开离场的牌折算。
+  const replies = Math.min(0.82, op.count * 0.14) * (0.5 + 0.5 * availability(v))
   const danger = Math.min(
     0.62,
     0.65 * (0.055 + 0.54 * replies) * (1 + (0.035 * (me.hp - op.hp)) / unit),

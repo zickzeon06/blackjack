@@ -29,9 +29,8 @@ export type Player = {
   open: number[]
   hand: Card[]
   active: Card[]
-  progress: number
 }
-const player = (): Player => ({ hp: maxHp, hidden: 0, open: [], hand: [], active: [], progress: 0 })
+const player = (): Player => ({ hp: maxHp, hidden: 0, open: [], hand: [], active: [] })
 export const total = (p: Player) => p.hidden + sum(p.open)
 export type Result = { winner: Seat | null; loss: number; over: boolean }
 export type Shuffle = <T>(values: T[]) => void
@@ -50,7 +49,15 @@ export function seeded(seed: number): Shuffle {
 }
 export type Entry = { round: number; seat?: Seat; card?: Card; text: string }
 export class Game {
-  estimate = new Estimate()
+  // 每个座位各维护一套对手暗牌估计：P1 这份供玩家面板，BRT 决策用自己那份。
+  private beliefs: Record<Seat, Estimate> = { P1: new Estimate(), P2: new Estimate() }
+  get estimate() {
+    return this.beliefs.P1
+  }
+  // 已经公开离场的王牌（弃掉、被破坏、被目标牌顶掉），双方都看得见。
+  private spent: Record<Seat, Card[]> = { P1: [], P2: [] }
+  // 本小局内暗牌被更换的次数。更换后，对手对这张暗牌的历史推断全部作废。
+  private revision: Record<Seat, number> = { P1: 0, P2: 0 }
   seed: number
   shuffle: Shuffle
   P1 = player()
@@ -86,6 +93,8 @@ export class Game {
   private refill() {
     this.trumps = pack()
     this.shuffle(this.trumps)
+    // 王牌堆按原配比重建，之前离场的牌可能再次出现。
+    this.spent = { P1: [], P2: [] }
   }
   private draw(p: Player, count: number) {
     while (count-- > 0 && p.hand.length < cap) {
@@ -94,11 +103,13 @@ export class Game {
     }
   }
   private deal() {
-    this.estimate.reset()
+    this.beliefs.P1.reset()
+    this.beliefs.P2.reset()
     this.round++
     this.turn = this.opener
     this.stood = null
     this.result = null
+    this.revision = { P1: 0, P2: 0 }
     this.deck = [...numbers]
     this.shuffle(this.deck)
     this.seen.clear()
@@ -110,7 +121,6 @@ export class Game {
       p.open = [this.deck.pop()!]
       this.seen.add(p.open[0])
       p.active = []
-      p.progress = 0
       // 开局 4 张，之后每小局再补当前小局数张（首局合计 5 张）。
       this.draw(p, (this.round === 1 ? 4 : 0) + this.round)
     }
@@ -130,7 +140,13 @@ export class Game {
     const n = specified(id)
     if (n) {
       if (this.give(p, n)) effect = '抽到 ' + n
-      else {
+      else if (p.open.includes(n)) {
+        // 数字在自己的明牌里：洗回牌堆，不产生暗牌线索。
+        p.open.splice(p.open.indexOf(n), 1)
+        this.deck.push(n)
+        this.shuffle(this.deck)
+        effect = '退回 ' + n
+      } else {
         if (!this.seen.has(n)) this.failed.add(n)
         effect = '牌堆中没有 ' + n
       }
@@ -149,26 +165,48 @@ export class Game {
       if (a >= 0 && b >= 0) [p.open[a], q.open[b]] = [q.open[b], p.open[a]]
       else effect = '没有可交换的明牌'
     }
+    const owner: Seat = p === this.P1 ? 'P1' : 'P2',
+      foe: Seat = owner === 'P1' ? 'P2' : 'P1'
     if (perfect.has(id)) {
       const who = id === 'love_your_enemy' ? q : p
       if (this.deck.length) {
         const v = best(this.deck, this.target - total(who))
-        this.estimate.observe(this.view('P1'), who === this.P1 ? 'perfectSelf' : 'perfectOther', v)
+        this.beliefs.P1.observe(this.view('P1'), who === this.P1 ? 'perfectSelf' : 'perfectOther', v)
+        this.beliefs.P2.observe(this.view('P2'), who === this.P2 ? 'perfectSelf' : 'perfectOther', v)
         this.give(who, v)
         effect = (who === p ? '抽到 ' : '对手抽到 ') + v
       } else effect = '牌堆已空'
     }
-    if (id === 'destroy') q.active.pop()
-    if (id === 'destroy_plus') q.active = []
-    if (!q.active.includes('harvest')) q.progress = 0
-    if (targets[id]) for (const side of [p, q]) side.active = side.active.filter((c) => !targets[c])
-    if (stays(id)) p.active.push(id)
-    if (discard[id]) p.hand.splice(-discard[id]!)
-    this.draw(p, draws[id] ?? 0)
-    if (p.active.includes('harvest')) {
-      p.progress = 1 - p.progress
-      if (!p.progress) this.draw(p, 1)
+    if (id === 'destroy') {
+      const gone = q.active.pop()
+      if (gone) this.spent[foe].push(gone)
     }
+    if (id === 'destroy_plus') {
+      this.spent[foe].push(...q.active)
+      q.active = []
+    }
+    if (id === 'swap_hidden') {
+      if (this.deck.length) {
+        // 旧暗牌洗回牌堆后重抽；对手对这张暗牌的历史推断全部作废。
+        const previous = p.hidden
+        this.deck.push(previous)
+        this.shuffle(this.deck)
+        p.hidden = this.deck.pop()!
+        this.revision[owner]++
+        // 指定抽牌失败留下的线索如果指向这张旧暗牌，现在作废。
+        this.failed.delete(previous)
+        this.beliefs[foe].reset()
+        effect = '换了暗牌'
+      } else effect = '牌堆已空'
+    }
+    if (targets[id])
+      for (const side of [p, q]) {
+        this.spent[side === this.P1 ? 'P1' : 'P2'].push(...side.active.filter((c) => targets[c]))
+        side.active = side.active.filter((c) => !targets[c])
+      }
+    if (stays(id)) p.active.push(id)
+    if (discard[id]) this.spent[owner].push(...p.hand.splice(-discard[id]!))
+    this.draw(p, draws[id] ?? 0)
     return cards[id][0] + (effect ? ' · ' + effect : '')
   }
   private settle() {
@@ -203,7 +241,8 @@ export class Game {
     )
       throw Error('无效操作')
     this.history.push(action)
-    if (seat === 'P2' && typeof action === 'string') this.estimate.observe(this.view('P1'), action)
+    // 对手每次抽牌或停牌都会更新我方对它的暗牌估计。
+    if (typeof action === 'string') this.beliefs[other(seat)].observe(this.view(other(seat)), action)
     if (action === 'stand') {
       this.log.push({ round: this.round, seat, text: '停牌' })
       if (this.stood === other(seat)) {
@@ -227,12 +266,28 @@ export class Game {
   view(seat: Seat) {
     const p = this[seat],
       q = this[other(seat)]
-    const possible = numbers.filter((n) => n !== p.hidden && !this.seen.has(n))
-    const forced = possible.find((n) => this.failed.has(n))
+    // 对手换过暗牌后，历史排除全部作废，只能排除当前仍在明牌里的数字。
+    const swapped = this.revision[other(seat)] > 0
+    const possible = swapped
+      ? numbers.filter(
+          (n) => n !== p.hidden && !this.P1.open.includes(n) && !this.P2.open.includes(n),
+        )
+      : numbers.filter((n) => n !== p.hidden && !this.seen.has(n))
+    const forced = swapped ? undefined : possible.find((n) => this.failed.has(n))
+    const cand = this.result ? [q.hidden] : forced ? [forced] : possible
     return {
       me: structuredClone(p),
-      op: { open: [...q.open], hp: q.hp, active: [...q.active], count: q.hand.length },
-      possible: this.result ? [q.hidden] : forced ? [forced] : possible,
+      op: {
+        open: [...q.open],
+        hp: q.hp,
+        active: [...q.active],
+        count: q.hand.length,
+        spent: [...this.spent[other(seat)]],
+      },
+      possible: cand,
+      // 本方对对手暗牌的估计：玩家面板和 BRT 用同一套后验。
+      belief: this.beliefs[seat].predict({ possible: cand }).values,
+      spent: [...this.spent[seat]],
       last: this.stood === other(seat),
       target: this.target,
       damage: this.damage,

@@ -18,7 +18,7 @@ const pieces: Piece[] = [
   { art: '11', x: 0.92, y: 0.32, z: 0, angle: -25 },
   { art: '7', x: -0.01, y: -0.48, z: stock * 1.42, angle: 11, pitch: 0.067 },
   { art: 'two_up', x: -1.52, y: 1.49, z: 0, angle: -17, tile: true },
-  { art: 'harvest', x: 0.71, y: 1.92, z: 0, angle: 22, tile: true },
+  { art: 'swap_hidden', x: 0.71, y: 1.92, z: 0, angle: 22, tile: true },
   { art: 'shield_plus', x: 1.55, y: -0.74, z: 0, angle: -13, tile: true },
   { art: 'ultimate_draw', x: 0.78, y: -1.43, z: 0, angle: 17, tile: true },
   { art: 'exchange', x: -1.1, y: -1.1, z: 0, angle: -21, tile: true },

@@ -42,7 +42,7 @@ export class Estimate {
       }
     }
   }
-  predict(view: View) {
+  predict(view: { possible: number[] }) {
     const possible = numbers.map((n) => (view.possible.includes(n) ? this.weights[n - 1] : 0))
     const norm = sum(possible)
     const values = possible.map((w, i) =>

@@ -5,8 +5,8 @@ import { Game, worlds, seats } from '../shared/game.ts'
 import { ids, pack, numbers, cap } from '../shared/cards.ts'
 import { choose } from '../shared/brt.ts'
 import { restore, snapshot } from '../client/storage.ts'
-test('26 distinct trumps, 63 copies and complete default artwork', () => {
-  assert.equal(ids.length, 26)
+test('31 distinct trumps, 63 copies and complete default artwork', () => {
+  assert.equal(ids.length, 31)
   assert.equal(pack().length, 63)
   const t = JSON.parse(readFileSync('public/themes.json')).arcana
   for (const id of [...ids, ...numbers, 'back'])
@@ -50,7 +50,7 @@ test('BRT receives only visible values and normalized estimates', () => {
   const g = new Game(41)
   g.step('stand')
   const view = g.view('P2')
-  assert.deepEqual(Object.keys(view.op).sort(), ['active', 'count', 'hp', 'open'])
+  assert.deepEqual(Object.keys(view.op).sort(), ['active', 'count', 'hp', 'open', 'spent'])
   assert.ok(!('seed' in view) && !('deck' in view))
   assert.ok(Math.abs(worlds(view).reduce((s, w) => s + w.weight, 0) - 1) < 1e-10)
 })
@@ -124,34 +124,81 @@ test('BRT accounts for the downside of helping a stopped opponent at high damage
     active: ['two_up_plus'],
   })
   Object.assign(v.op, { open: [4, 3], count: 1, active: ['go_for_17', 'two_up'] })
-  Object.assign(v, { last: true, hit: true, damage: 5, target: 17, possible: [1, 5, 7, 9, 10, 11] })
+  Object.assign(v, {
+    last: true,
+    hit: true,
+    damage: 5,
+    target: 17,
+    possible: [1, 5, 7, 9, 10, 11],
+    belief: [1 / 6, 0, 0, 0, 1 / 6, 0, 1 / 6, 0, 1 / 6, 1 / 6, 1 / 6],
+  })
   assert.equal(choose(v), 'stand')
 })
 test('with low HP, BRT can combine a known returned number and a target card', () => {
   const v = new Game(0).view('P2')
   Object.assign(v.me, { hidden: 9, open: [11], hp: 2, hand: ['seven_card', 'go_for_27'] })
   Object.assign(v.op, { open: [1, 10, 3, 5], count: 4 })
-  Object.assign(v, { last: true, hit: true, possible: [2, 4, 6, 8] })
+  Object.assign(v, {
+    last: true,
+    hit: true,
+    possible: [2, 4, 6, 8],
+    belief: [0, 0.25, 0, 0.25, 0, 0.25, 0, 0.25, 0, 0, 0],
+  })
   assert.equal(choose(v), 0)
   v.me.hand.shift()
   v.me.open.push(7)
   v.last = false
   assert.equal(choose(v), 0)
 })
-test('harvest shares progress, obeys hand cap and resets when removed', () => {
+test('hand cap stops extra draws', () => {
   const g = new Game(6)
-  g.P1.hand = ['harvest', 'harvest', ...Array(23).fill('ultimate_draw')]
-  g.step(0)
-  assert.equal(g.P1.progress, 1)
-  g.step(0)
-  assert.equal(g.P1.progress, 0)
-  assert.equal(g.P1.hand.length, 24)
+  g.P1.hand = Array(cap).fill('one_up')
   g.step(0)
   assert.equal(g.P1.hand.length, cap)
-  g.step('stand')
-  g.P2.hand = ['destroy_plus']
+})
+test('a failed draw pins the rival hidden card until that card is swapped', () => {
+  const g = new Game(0)
+  const taken = [g.P1.open[0], g.P2.open[0], g.P1.hidden]
+  const n = [2, 3, 4, 5, 6, 7].find((x) => !taken.includes(x))
+  g.P2.hidden = n
+  g.deck = g.deck.filter((x) => x !== n)
+  g.P1.hand = [{ 2: 'two_card', 3: 'three_card', 4: 'four_card', 5: 'five_card', 6: 'six_card', 7: 'seven_card' }[n]]
   g.step(0)
-  assert.equal(g.P1.progress, 0)
+  assert.deepEqual(g.view('P1').possible, [n])
+  g.P2.hand = ['swap_hidden']
+  g.step('stand')
+  g.step(0)
+  assert.ok(g.P2.hidden === n || g.deck.includes(n))
+  assert.ok(g.view('P1').possible.length > 1)
+})
+test('swapping the hidden card is refused when the deck is empty', () => {
+  const g = new Game(0)
+  g.P2.hand = ['swap_hidden']
+  g.deck.length = 0
+  g.step('stand')
+  const before = g.P2.hidden
+  g.step(0)
+  assert.equal(g.P2.hidden, before)
+})
+test('a draw-number trump returns the number from the own open hand', () => {
+  const g = new Game(0)
+  g.P1.open = [5]
+  g.seen.add(5)
+  g.deck = g.deck.filter((n) => n !== 5)
+  g.P1.hand = ['five_card']
+  g.step(0)
+  assert.ok(!g.P1.open.includes(5))
+  assert.ok(g.deck.includes(5))
+  assert.match(g.log.at(-1).text, /退回 5/)
+})
+test('a draw-number trump stays void when the number sits in the rival open hand', () => {
+  const g = new Game(0)
+  g.P2.open = [5]
+  g.seen.add(5)
+  g.deck = g.deck.filter((n) => n !== 5)
+  g.P1.hand = ['five_card']
+  g.step(0)
+  assert.match(g.log.at(-1).text, /牌堆中没有 5/)
 })
 test('invalid actions leave the saved history intact', () => {
   const g = new Game(99)

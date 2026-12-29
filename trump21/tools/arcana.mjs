@@ -138,8 +138,8 @@ const motifs = {
     '<text y="39" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="111" fill="#f2fcff" stroke="none">' +
     n +
     '</text>',
-  leaf: () =>
-    '<path d="M-60 90Q-27 39 65 -83Q-40 -93 -61 -13Q-71 27 -47 44L33 -55 -37 58Q49 60 66 -14L74 -80Q-23 69 -60 90Z"/>',
+  shuffle: () =>
+    '<path d="M-78 -62h56v124h-56z M22 -62h56v124h-56z"/><path fill="none" d="M-14 -28H14 M4 -42 14 -28 4 -14 M14 28H-14 M-4 14 -14 28 -4 42"/>',
 }
 // 稀有度只靠边框区分：普通为黑色细框，强力为银色中框，稀有为金色粗框加亮色内环和四角菱形。
 const frames = {
@@ -163,7 +163,7 @@ for (const id of ids) {
     heart: 345,
     crown: 38,
     target: 217,
-    leaf: 135,
+    shuffle: 285,
   }[kind]
   const color = (sat, l) => 'hsl(' + hue + ',' + sat + '%,' + l + '%)'
   const jewels = { 普通: 1, 强力: 2, 稀有: 3 }[rarity]

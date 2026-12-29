@@ -129,12 +129,7 @@ function player(g: Game, s: Seat, hint = '') {
   $('lane' + s).className = 'lane' + role
   $('lane' + s).innerHTML =
     `<span class="score ${!hidden && total(p) > g.target ? 'bust' : ''}">${score}<small>/${g.target}</small></span><div class="effects">` +
-    p.active
-      .map(
-        (c) =>
-          cardButton(c, 'detail:' + c) + (c === 'harvest' ? '<small>' + p.progress + '/2</small>' : ''),
-      )
-      .join('') +
+    p.active.map((c) => cardButton(c, 'detail:' + c)).join('') +
     '</div>'
   const lane = $('lane' + s)
   lane.querySelectorAll<HTMLElement>('.tile').forEach((tile, i) => {
@@ -559,7 +554,7 @@ modal.onchange = (e) => {
 }
 function atlas() {
   dialog(
-    '王牌图鉴 · 26',
+    '王牌图鉴 · ' + ids.length,
     `<div class="atlas">${ids.map((c) => cardButton(c, 'detail:' + c)).join('')}</div>`,
     true,
   )

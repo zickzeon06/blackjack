@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Game } from '../shared/game.ts'
-import { snapshot } from '../client/storage.ts'
+import { snapshot, restore } from '../client/storage.ts'
 import { openArchive } from '../server/replays.mjs'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -12,6 +12,15 @@ function complete(seed = 41) {
   const g = new Game(seed)
   while (!g.result?.over) g.step(g.result ? 'next' : 'stand')
   return snapshot(g)
+}
+
+// 全停牌对局里找一个由指定座位获胜的记录，避免卡池变化时写死种子。
+function completeWith(winner) {
+  for (let seed = 0; seed < 400; seed++) {
+    const r = complete(seed)
+    if (restore(r).result.winner === winner) return r
+  }
+  throw Error('找不到满足条件的种子')
 }
 
 test('server keeps active progress separate, archives once and restores after reopening SQLite', (t) => {
@@ -57,8 +66,8 @@ test('old bodies migrate into separate tables without renumbering, with global c
   old.exec(`CREATE TABLE replays (id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT NOT NULL,stamp INTEGER NOT NULL,
     seed INTEGER NOT NULL, steps INTEGER NOT NULL,winner TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(owner,stamp,seed))`)
   const put = old.prepare('INSERT INTO replays VALUES (?,?,?,?,?,?,?)')
-  const won = complete(41),
-    lost = complete(77)
+  const won = completeWith('P2'),
+    lost = completeWith('P1')
   for (const [id, winner, r] of [
     [7, 'P2', won],
     [19, 'P1', lost],
@@ -91,9 +100,9 @@ test('old bodies migrate into separate tables without renumbering, with global c
 test('10001 mixed matches retain the most recent 10000, paginated newest first', (t) => {
   const db = openArchive(':memory:')
   t.after(() => db.close())
-  // 全停牌对局里，种子 0 由 P2 获胜、种子 1 由 P1 获胜，用来覆盖两种归档分类。
-  const won = complete(0),
-    lost = complete(1)
+  // 需要一份 P2 获胜和一份 P1 获胜的记录，覆盖两种归档分类。
+  const won = completeWith('P2'),
+    lost = completeWith('P1')
   for (let date = 1; date <= 10001; date++) db.put('one', { ...(date % 4 === 0 ? lost : won), date })
   const first = db.page('one', 1)
   assert.equal(first.total, 10000)

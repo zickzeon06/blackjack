@@ -54,7 +54,7 @@ try {
   await click('atlas')
   assert.equal(await page.locator('.atlas button').count(), 26)
   await snap('atlas')
-  await click('detail:harvest')
+  await click('detail:swap_hidden')
   await click('close')
   await click('settings')
   await page.locator('[data-pref=speed]').selectOption('2')

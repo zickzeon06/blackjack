@@ -62,7 +62,7 @@ const motifs = {
   heart: 'M0 38 -34 3C-60 -26 -21 -56 0 -21C21 -56 60 -26 34 3Z',
   crown: 'M-40 -23 -19 -4 0 -36 19 -4 40 -23 29 22H-29Z M-28 32H28',
   target: 'M0 -45V-31 M0 45V31 M-45 0H-31 M45 0H31 M0 -37A37 37 0 1 1 -0.01 -37',
-  leaf: 'M-32 39 21 -17 M-18 25Q-48 -24 34 -38Q43 43 -18 25Z M-3 10 -6 -14 M7 0 22 0',
+  shuffle: 'M-38 -28h24v56h-24z M14 -28h24v56h-24z M-8 -8H8 M-8 8H8',
 }
 for (const id of ids) {
   const [name, r, _, icon, v] = cards[id]
